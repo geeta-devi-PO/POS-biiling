@@ -9,7 +9,7 @@ import {
   ShoppingCart,
   Store,
 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type { Bill, Product, Shop } from '@/lib/types';
 import { ShopContext, type ShopContextValue, type ShopUpdateValues } from '@/lib/shop-context';
 import Auth from '@/components/Auth';
@@ -70,6 +70,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
     supabase.auth.getSession().then(({ data }) => {
       setSession(!!data.session);
     });
@@ -159,7 +160,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (session) refreshShop();
+    if (isSupabaseConfigured && session) refreshShop();
   }, [session, refreshShop]);
 
   const refresh = useCallback(async () => {
@@ -179,7 +180,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (session && !shopLoading) refresh();
+    if (isSupabaseConfigured && session && !shopLoading) refresh();
   }, [session, shopLoading, refresh]);
 
   const mutate = useCallback(
@@ -196,6 +197,30 @@ export default function App() {
     },
     [refresh]
   );
+
+  if (!isSupabaseConfigured) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-6 text-center space-y-2">
+          <div className="mx-auto w-11 h-11 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+            <Store className="w-6 h-6" />
+          </div>
+          <h1 className="font-semibold text-slate-900">Supabase not configured</h1>
+          <p className="text-sm text-slate-500">
+            Add{' '}
+            <code className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 text-xs">
+              VITE_SUPABASE_URL
+            </code>{' '}
+            and{' '}
+            <code className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 text-xs">
+              VITE_SUPABASE_ANON_KEY
+            </code>{' '}
+            in your deployment Environment Variables and redeploy.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (session === null || (session && shopLoading)) {
     return (
