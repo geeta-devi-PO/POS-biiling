@@ -1,0 +1,427 @@
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Boxes,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import type { Product } from '@/lib/types';
+import { formatMoney } from '@/lib/shop-context';
+import { useShop } from '@/lib/shop-context';
+
+export type MutateFn = (action: () => Promise<void>) => Promise<string | null>;
+
+interface InventoryProps {
+  products: Product[];
+  onMutate: MutateFn;
+}
+
+interface FormState {
+  name: string;
+  sku: string;
+  category: string;
+  price: string;
+  cost: string;
+  stock: string;
+  lowStock: string;
+}
+
+const EMPTY_FORM: FormState = {
+  name: '',
+  sku: '',
+  category: '',
+  price: '',
+  cost: '',
+  stock: '',
+  lowStock: '5',
+};
+
+export default function Inventory({ products, onMutate }: InventoryProps) {
+  const { shop } = useShop();
+  const [search, setSearch] = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<Product | null>(null);
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const categories = useMemo(
+    () => Array.from(new Set(products.map((p) => p.category))).sort(),
+    [products]
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products.filter(
+      (p) =>
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q)
+    );
+  }, [products, search]);
+
+  const stats = useMemo(() => {
+    const lowCount = products.filter((p) => p.stock > 0 && p.stock <= p.low_stock_threshold).length;
+    const outCount = products.filter((p) => p.stock === 0).length;
+    const stockValue = products.reduce((s, p) => s + p.stock * p.cost, 0);
+    return { lowCount, outCount, stockValue };
+  }, [products]);
+
+  function openCreate() {
+    setEditing(null);
+    setForm(EMPTY_FORM);
+    setError(null);
+    setShowForm(true);
+  }
+
+  function openEdit(p: Product) {
+    setEditing(p);
+    setForm({
+      name: p.name,
+      sku: p.sku,
+      category: p.category,
+      price: String(p.price),
+      cost: String(p.cost),
+      stock: String(p.stock),
+      lowStock: String(p.low_stock_threshold),
+    });
+    setError(null);
+    setShowForm(true);
+  }
+
+  async function handleSave() {
+    if (!form.name.trim() || !form.sku.trim() || !form.price) {
+      setError('Name, code, and price are required.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    const values = {
+      name: form.name.trim(),
+      sku: form.sku.trim(),
+      category: form.category.trim() || 'General',
+      price: parseFloat(form.price) || 0,
+      cost: parseFloat(form.cost) || 0,
+      stock: Math.max(parseInt(form.stock) || 0, 0),
+      low_stock_threshold: Math.max(parseInt(form.lowStock) || 0, 0),
+    };
+    const err = await onMutate(async () => {
+      if (editing) {
+        const { error: e } = await supabase
+          .from('products')
+          .update(values)
+          .eq('id', editing.id);
+        if (e) throw e;
+      } else {
+        const { error: e } = await supabase.from('products').insert(values);
+        if (e) throw e;
+      }
+    });
+    setSaving(false);
+    if (err) {
+      setError(err);
+      return;
+    }
+    setShowForm(false);
+  }
+
+  async function adjustStock(p: Product, delta: number) {
+    const next = p.stock + delta;
+    if (next < 0) return;
+    await onMutate(async () => {
+      const { error: e } = await supabase
+        .from('products')
+        .update({ stock: next })
+        .eq('id', p.id);
+      if (e) throw e;
+    });
+  }
+
+  async function handleDelete(p: Product) {
+    if (!confirm(`Delete "${p.name}"? This cannot be undone.`)) return;
+    await onMutate(async () => {
+      const { error: e } = await supabase.from('products').delete().eq('id', p.id);
+      if (e) throw e;
+    });
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <StatCard label="Products" value={String(products.length)} icon={<Boxes className="w-5 h-5" />} tone="slate" />
+        <StatCard label="Stock value" value={formatMoney(stats.stockValue, shop)} icon={<Boxes className="w-5 h-5" />} tone="emerald" />
+        <StatCard label="Low stock" value={String(stats.lowCount)} icon={<AlertTriangle className="w-5 h-5" />} tone="amber" />
+        <StatCard label="Out of stock" value={String(stats.outCount)} icon={<AlertTriangle className="w-5 h-5" />} tone="red" />
+      </div>
+
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search products..."
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
+          />
+        </div>
+        <button
+          onClick={openCreate}
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors"
+        >
+          <Plus className="w-4 h-4" /> Add Product
+        </button>
+      </div>
+
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-100 text-slate-400 text-xs uppercase tracking-wide">
+                <th className="text-left px-5 py-3 font-medium">Product</th>
+                <th className="text-left px-5 py-3 font-medium">Category</th>
+                <th className="text-right px-5 py-3 font-medium">Price</th>
+                <th className="text-right px-5 py-3 font-medium hidden md:table-cell">Cost</th>
+                <th className="text-center px-5 py-3 font-medium">Stock</th>
+                <th className="px-5 py-3" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {filtered.map((p) => {
+                const low = p.stock <= p.low_stock_threshold;
+                return (
+                  <tr key={p.id} className="hover:bg-slate-50/60 transition-colors">
+                    <td className="px-5 py-3">
+                      <p className="font-medium text-slate-900">{p.name}</p>
+                      <p className="text-xs text-slate-400">{p.sku}</p>
+                    </td>
+                    <td className="px-5 py-3">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs">
+                        {p.category}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3 text-right font-medium text-slate-900">
+                      {formatMoney(p.price, shop)}
+                    </td>
+                    <td className="px-5 py-3 text-right text-slate-400 hidden md:table-cell">
+                      {formatMoney(p.cost, shop)}
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          onClick={() => adjustStock(p, -1)}
+                          disabled={p.stock === 0}
+                          className="w-6 h-6 rounded-md border border-slate-200 flex items-center justify-center hover:bg-slate-100 disabled:opacity-30"
+                        >
+                          <ArrowDown className="w-3 h-3" />
+                        </button>
+                        <span
+                          className={`w-12 text-center font-medium ${
+                            p.stock === 0
+                              ? 'text-red-500'
+                              : low
+                                ? 'text-amber-600'
+                                : 'text-slate-900'
+                          }`}
+                        >
+                          {p.stock}
+                        </span>
+                        <button
+                          onClick={() => adjustStock(p, 1)}
+                          className="w-6 h-6 rounded-md border border-slate-200 flex items-center justify-center hover:bg-slate-100"
+                        >
+                          <ArrowUp className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => openEdit(p)}
+                          className="p-2 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDelete(p)}
+                          className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-5 py-12 text-center text-slate-400">
+                    No products found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {showForm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-xl">
+            <div className="flex items-center justify-between p-5 border-b border-slate-100">
+              <h2 className="font-semibold text-slate-900">
+                {editing ? 'Edit Product' : 'Add Product'}
+              </h2>
+              <button
+                onClick={() => setShowForm(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <Field label="Product name">
+                <input
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="e.g. Basmati Rice 5kg"
+                  className={inputCls}
+                />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Product code">
+                  <input
+                    value={form.sku}
+                    onChange={(e) => setForm({ ...form, sku: e.target.value })}
+                    placeholder="GRN-001"
+                    className={inputCls}
+                  />
+                </Field>
+                <Field label="Category">
+                  <input
+                    value={form.category}
+                    onChange={(e) => setForm({ ...form, category: e.target.value })}
+                    placeholder="Groceries"
+                    list="category-list"
+                    className={inputCls}
+                  />
+                  <datalist id="category-list">
+                    {categories.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </Field>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Selling price">
+                  <input
+                    value={form.price}
+                    onChange={(e) => setForm({ ...form, price: e.target.value.replace(/[^0-9.]/g, '') })}
+                    placeholder="0.00"
+                    inputMode="decimal"
+                    className={inputCls}
+                  />
+                </Field>
+                <Field label="Cost price">
+                  <input
+                    value={form.cost}
+                    onChange={(e) => setForm({ ...form, cost: e.target.value.replace(/[^0-9.]/g, '') })}
+                    placeholder="0.00"
+                    inputMode="decimal"
+                    className={inputCls}
+                  />
+                </Field>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Stock on hand">
+                  <input
+                    value={form.stock}
+                    onChange={(e) => setForm({ ...form, stock: e.target.value.replace(/[^0-9]/g, '') })}
+                    placeholder="0"
+                    inputMode="numeric"
+                    className={inputCls}
+                  />
+                </Field>
+                <Field label="Low stock alert at">
+                  <input
+                    value={form.lowStock}
+                    onChange={(e) => setForm({ ...form, lowStock: e.target.value.replace(/[^0-9]/g, '') })}
+                    placeholder="5"
+                    inputMode="numeric"
+                    className={inputCls}
+                  />
+                </Field>
+              </div>
+              {error && (
+                <div className="p-3 rounded-lg bg-red-50 text-red-600 text-xs">{error}</div>
+              )}
+              <div className="flex gap-3 pt-1">
+                <button
+                  onClick={() => setShowForm(false)}
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSave}
+                  disabled={saving}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Product'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const inputCls =
+  'w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400';
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="block text-xs font-medium text-slate-500 mb-1.5">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  icon,
+  tone,
+}: {
+  label: string;
+  value: string;
+  icon: React.ReactNode;
+  tone: 'slate' | 'emerald' | 'amber' | 'red';
+}) {
+  const tones = {
+    slate: 'bg-slate-100 text-slate-600',
+    emerald: 'bg-emerald-100 text-emerald-600',
+    amber: 'bg-amber-100 text-amber-600',
+    red: 'bg-red-100 text-red-600',
+  } as const;
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center gap-3">
+      <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${tones[tone]}`}>
+        {icon}
+      </div>
+      <div>
+        <p className="text-xs text-slate-400">{label}</p>
+        <p className="font-semibold text-slate-900">{value}</p>
+      </div>
+    </div>
+  );
+}

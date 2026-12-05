@@ -1,0 +1,95 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '@/lib/supabase';
+import type { Bill, Product } from '@/lib/types';
+import { generateBillNumber } from '@/lib/utils';
+
+export interface CheckoutPayload {
+  customerName: string;
+  customerPhone: string;
+  discount: number;
+  taxRate: number;
+  paymentMethod: string;
+}
+
+export function useProducts() {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    const { data, error: err } = await supabase
+      .from('products')
+      .select('*')
+      .order('name');
+    if (err) {
+      setError(err.message);
+    } else {
+      setProducts((data ?? []) as Product[]);
+      setError(null);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  return { products, loading, error, refresh };
+}
+
+export async function checkout(
+  lines: { product: Product; quantity: number }[],
+  payload: CheckoutPayload
+): Promise<Bill> {
+  const subtotal = lines.reduce(
+    (s, l) => s + l.product.price * l.quantity,
+    0
+  );
+  const discount = Math.min(payload.discount, subtotal);
+  const taxable = subtotal - discount;
+  const tax = Math.round(taxable * payload.taxRate * 100) / 100;
+  const total = Math.round((taxable + tax) * 100) / 100;
+
+  const { count, error: countErr } = await supabase
+    .from('bills')
+    .select('id', { count: 'exact', head: true });
+  if (countErr) throw countErr;
+
+  const { data: bill, error: billErr } = await supabase
+    .from('bills')
+    .insert({
+      bill_number: generateBillNumber(count ?? 0),
+      customer_name: payload.customerName.trim() || 'Walk-in',
+      customer_phone: payload.customerPhone.trim() || null,
+      subtotal,
+      discount,
+      tax,
+      total,
+      payment_method: payload.paymentMethod,
+    })
+    .select()
+    .single();
+  if (billErr) throw billErr;
+
+  const items = lines.map((l) => ({
+    bill_id: bill.id,
+    product_id: l.product.id,
+    product_name: l.product.name,
+    quantity: l.quantity,
+    unit_price: l.product.price,
+    line_total: Math.round(l.product.price * l.quantity * 100) / 100,
+  }));
+
+  const { error: itemsErr } = await supabase.from('bill_items').insert(items);
+  if (itemsErr) throw itemsErr;
+
+  for (const l of lines) {
+    const { error: rpcErr } = await supabase.rpc('decrease_product_stock', {
+      p_product_id: l.product.id,
+      p_qty: l.quantity,
+    });
+    if (rpcErr) throw rpcErr;
+  }
+
+  return bill as Bill;
+}

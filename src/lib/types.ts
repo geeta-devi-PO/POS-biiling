@@ -1,0 +1,55 @@
+export interface Product {
+  id: string;
+  shop_id: string | null;
+  name: string;
+  sku: string;
+  category: string;
+  price: number;
+  cost: number;
+  stock: number;
+  low_stock_threshold: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BillItem {
+  id?: string;
+  bill_id?: string;
+  product_id: string | null;
+  product_name: string;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+}
+
+export interface Bill {
+  id: string;
+  shop_id: string | null;
+  bill_number: string;
+  customer_name: string;
+  customer_phone: string | null;
+  subtotal: number;
+  discount: number;
+  tax: number;
+  total: number;
+  payment_method: string;
+  created_at: string;
+  bill_items?: BillItem[];
+}
+
+export interface CartLine {
+  product: Product;
+  quantity: number;
+}
+
+export interface Shop {
+  id: string;
+  owner_id: string;
+  name: string;
+  currency_code: string;
+  currency_symbol: string;
+  tax_rate: number;
+  gst_number?: string | null;
+  fssai_number?: string | null;
+  created_at: string;
+}
