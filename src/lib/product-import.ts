@@ -119,34 +119,80 @@ export async function importProductRows(
 // Excel / CSV parsing ---------------------------------------------------------
 
 const COLUMN_ALIASES = {
-  name: ['name', 'productname', 'item', 'itemname', 'dish', 'dishname', 'menuitem', 'title', 'product'],
-  sku: ['sku', 'code', 'productcode', 'itemcode', 'barcode'],
-  category: ['category', 'cat', 'group', 'section', 'type', 'department'],
+  name: [
+    'productname',
+    'itemname',
+    'dishname',
+    'menuitem',
+    'particulars',
+    'description',
+    'itemsizecolor',
+    'item',
+    'product',
+    'dish',
+    'name',
+    'title',
+  ],
+  sku: ['sku', 'productcode', 'itemcode', 'code', 'barcode'],
+  category: ['category', 'itemcategory', 'cat', 'group', 'section', 'department'],
   subCategory: ['subcategory', 'subcat', 'subtype', 'subitem'],
   unitLabel: ['size', 'unit', 'unitlabel', 'weight', 'pack', 'packsize', 'measurement', 'variant'],
-  price: ['price', 'sellingprice', 'saleprice', 'rate', 'mrp', 'amount', 'unitprice'],
-  cost: ['cost', 'costprice', 'purchaseprice', 'buyingprice', 'cp'],
-  stock: ['stock', 'qty', 'quantity', 'openingstock', 'stockonhand', 'inventory', 'count'],
-  lowStock: ['lowstock', 'lowstockthreshold', 'lowstockalert', 'minstock', 'reorderlevel', 'alert'],
+  price: ['sellingprice', 'saleprice', 'unitprice', 'rate', 'price', 'mrp'],
+  cost: ['costprice', 'purchaseprice', 'buyingprice', 'cost', 'cp'],
+  stock: ['openingstock', 'stockonhand', 'stock', 'quantity', 'qty', 'pcs', 'units', 'count'],
+  lowStock: ['lowstockthreshold', 'lowstockalert', 'lowstock', 'minstock', 'reorderlevel', 'alert'],
 } as const;
+
+const SUMMARY_OR_HEADER_RE =
+  /^(totals?|grand\s*total|sub\s*total|gross\s*subtotal|taxable\s*value|net\s*amount|round\s*off|cgst|sgst|igst|gst|discount|amount\s*in\s*words|terms|authorized\s*signatory|for\s+.+|tax\s*invoice|invoice\s*no\.?|date|place\s*of\s*supply|customer\s*name|mobile|payment\s*mode)$/i;
+
+const SUBCATEGORY_KEYWORDS: [RegExp, string][] = [
+  [/\bt[-\s]?shirt\b/i, 'T-Shirt'],
+  [/\bpolo\b/i, 'T-Shirt'],
+  [/\bjeans\b/i, 'Jeans'],
+  [/\btrousers?\b/i, 'Trousers'],
+  [/\bpants?\b/i, 'Trousers'],
+  [/\bshirt\b/i, 'Shirt'],
+  [/\bkurti\b/i, 'Kurti'],
+  [/\bkurta\b/i, 'Kurta'],
+  [/\bpalazzo\b/i, 'Palazzo Set'],
+  [/\bsaree\b/i, 'Saree'],
+  [/\bhoodie\b/i, 'Hoodie'],
+  [/\bsweater\b/i, 'Sweater'],
+  [/\bshawl\b/i, 'Shawl'],
+  [/\bjacket\b/i, 'Jacket'],
+  [/\bdress\b/i, 'Dress'],
+];
 
 function normalizeHeader(header: string): string {
   return header.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function findColumnKey(
+function findColumnIndex(
   headers: string[],
-  aliases: readonly string[]
-): string | null {
+  aliases: readonly string[],
+  excludeIndices: Set<number> = new Set()
+): number {
   for (const alias of aliases) {
-    const hit = headers.find((h) => normalizeHeader(h) === alias);
-    if (hit) return hit;
+    const idx = headers.findIndex(
+      (h, i) => !excludeIndices.has(i) && normalizeHeader(h) === alias
+    );
+    if (idx !== -1) return idx;
   }
   for (const alias of aliases) {
-    const hit = headers.find((h) => normalizeHeader(h).includes(alias));
-    if (hit) return hit;
+    const idx = headers.findIndex((h, i) => {
+      if (excludeIndices.has(i)) return false;
+      const norm = normalizeHeader(h);
+      if (!norm) return false;
+      // Avoid matching total/taxable/gst/disc columns as price/rate
+      if (aliases === COLUMN_ALIASES.price && /total|tax|gst|disc|amount/.test(norm)) {
+        return false;
+      }
+      return norm.includes(alias);
+    });
+    if (idx !== -1) return idx;
   }
-  return null;
+  return -1;
 }
 
 function parseNumericCell(value: unknown): number | null {
@@ -155,11 +201,85 @@ function parseNumericCell(value: unknown): number | null {
   }
   if (typeof value === 'string') {
     const cleaned = value.replace(/[^0-9.-]/g, '');
-    if (!cleaned) return null;
+    if (!cleaned || cleaned === '-' || cleaned === '.') return null;
     const num = parseFloat(cleaned);
     return Number.isFinite(num) ? num : null;
   }
   return null;
+}
+
+function findHeaderRowIndex(matrix: unknown[][]): number {
+  const limit = Math.min(matrix.length, 40);
+  let bestIdx = 0;
+  let bestScore = -1;
+
+  for (let r = 0; r < limit; r += 1) {
+    const row = matrix[r] ?? [];
+    const cells = row.map((c) => String(c ?? '').trim());
+    const nonEmptyCount = cells.filter(Boolean).length;
+    if (nonEmptyCount < 2) continue;
+
+    const nameIdx = findColumnIndex(cells, COLUMN_ALIASES.name);
+    const priceIdx = findColumnIndex(cells, COLUMN_ALIASES.price);
+    const stockIdx = findColumnIndex(cells, COLUMN_ALIASES.stock);
+
+    let score = 0;
+    if (nameIdx !== -1) score += 3;
+    if (priceIdx !== -1) score += 3;
+    if (stockIdx !== -1) score += 2;
+
+    for (const c of cells) {
+      const norm = normalizeHeader(c);
+      if (/^(sno|slno|srno|hsn|sac|sku|code|category|size|total|taxable|gst|disc)/.test(norm)) {
+        score += 1;
+      }
+    }
+
+    if (score > bestScore && (nameIdx !== -1 || priceIdx !== -1)) {
+      bestScore = score;
+      bestIdx = r;
+    }
+  }
+
+  return bestIdx;
+}
+
+function inferItemMetadata(name: string): {
+  category: string;
+  subCategory: string;
+  unitLabel: string;
+} {
+  let category = '';
+  if (/\b(women'?s?|ladies)\b/i.test(name)) category = 'Ladies';
+  else if (/\b(men'?s?|gents)\b/i.test(name)) category = 'Gents';
+  else if (/\b(kids?'?|children|boys?|girls?)\b/i.test(name)) category = 'Children';
+
+  let subCategory = '';
+  for (const [pattern, label] of SUBCATEGORY_KEYWORDS) {
+    if (pattern.test(name)) {
+      subCategory = label;
+      break;
+    }
+  }
+
+  let unitLabel = '';
+  const parenMatch = name.match(/\(([^)]+)\)/);
+  if (parenMatch) {
+    const firstPart = parenMatch[1].split(',')[0]?.trim() ?? '';
+    if (
+      /^(xs|s|m|l|xl|xxl|3xl|free\s*size|\d{2}|\d{1,2}-\d{1,2}\s*y|\d+(?:\.\d+)?\s*(?:kg|g|gm|ml|l|pc|pcs|pack))$/i.test(
+        firstPart
+      )
+    ) {
+      unitLabel = firstPart;
+    }
+  }
+  if (!unitLabel) {
+    const weightMatch = name.match(/\b(\d+(?:\.\d+)?\s*(?:kg|g|gm|ml|l))\b/i);
+    if (weightMatch) unitLabel = weightMatch[1];
+  }
+
+  return { category, subCategory, unitLabel };
 }
 
 export interface ParsedWorkbook {
@@ -187,48 +307,79 @@ export async function parseExcelWorkbook(
     const sheet = workbook.Sheets[sheetName];
     if (!sheet) return [];
 
-    const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
+    const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+      header: 1,
       defval: '',
     });
-    if (rawRows.length === 0) return [];
+    if (matrix.length === 0) return [];
 
-    const headers = Object.keys(rawRows[0]);
-    const nameKey =
-      findColumnKey(headers, COLUMN_ALIASES.name) ??
-      headers.find((h) => typeof rawRows[0][h] === 'string') ??
-      null;
-    const skuKey = findColumnKey(headers, COLUMN_ALIASES.sku);
-    const categoryKey = findColumnKey(headers, COLUMN_ALIASES.category);
-    const subCategoryKey = findColumnKey(headers, COLUMN_ALIASES.subCategory);
-    const unitLabelKey = findColumnKey(headers, COLUMN_ALIASES.unitLabel);
-    const priceKey =
-      findColumnKey(headers, COLUMN_ALIASES.price) ??
-      headers.find((h) => h !== nameKey && parseNumericCell(rawRows[0][h]) !== null) ??
-      null;
-    const costKey = findColumnKey(headers, COLUMN_ALIASES.cost);
-    const stockKey = findColumnKey(headers, COLUMN_ALIASES.stock);
-    const lowStockKey = findColumnKey(headers, COLUMN_ALIASES.lowStock);
+    const headerRowIndex = findHeaderRowIndex(matrix);
+    const headers = (matrix[headerRowIndex] ?? []).map((c) => String(c ?? '').trim());
+    const dataRows = matrix.slice(headerRowIndex + 1);
+    if (dataRows.length === 0) return [];
+
+    const usedCols = new Set<number>();
+    let nameIdx = findColumnIndex(headers, COLUMN_ALIASES.name);
+    if (nameIdx === -1) {
+      const sampleRow = dataRows.find((r) => r.some((c) => String(c ?? '').trim().length > 0)) ?? [];
+      nameIdx = sampleRow.findIndex(
+        (c) => typeof c === 'string' && c.trim().length > 1 && parseNumericCell(c) === null
+      );
+    }
+    if (nameIdx !== -1) usedCols.add(nameIdx);
+
+    const skuIdx = findColumnIndex(headers, COLUMN_ALIASES.sku, usedCols);
+    if (skuIdx !== -1) usedCols.add(skuIdx);
+    const categoryIdx = findColumnIndex(headers, COLUMN_ALIASES.category, usedCols);
+    if (categoryIdx !== -1) usedCols.add(categoryIdx);
+    const subCategoryIdx = findColumnIndex(headers, COLUMN_ALIASES.subCategory, usedCols);
+    if (subCategoryIdx !== -1) usedCols.add(subCategoryIdx);
+    const unitLabelIdx = findColumnIndex(headers, COLUMN_ALIASES.unitLabel, usedCols);
+    if (unitLabelIdx !== -1) usedCols.add(unitLabelIdx);
+
+    let priceIdx = findColumnIndex(headers, COLUMN_ALIASES.price, usedCols);
+    if (priceIdx === -1) {
+      const sampleRow = dataRows[0] ?? [];
+      priceIdx = sampleRow.findIndex(
+        (c, i) => !usedCols.has(i) && parseNumericCell(c) !== null
+      );
+    }
+    if (priceIdx !== -1) usedCols.add(priceIdx);
+
+    const costIdx = findColumnIndex(headers, COLUMN_ALIASES.cost, usedCols);
+    if (costIdx !== -1) usedCols.add(costIdx);
+    const stockIdx = findColumnIndex(headers, COLUMN_ALIASES.stock, usedCols);
+    if (stockIdx !== -1) usedCols.add(stockIdx);
+    const lowStockIdx = findColumnIndex(headers, COLUMN_ALIASES.lowStock, usedCols);
 
     const usedSkus = new Set(existingProducts.map((p) => p.sku.trim().toUpperCase()));
     const existingNames = new Set(existingProducts.map((p) => p.name.trim().toLowerCase()));
 
     const rows: ImportProductRow[] = [];
 
-    for (let idx = 0; idx < rawRows.length; idx += 1) {
-      const record = rawRows[idx];
-      const name = nameKey ? String(record[nameKey] ?? '').trim() : '';
+    for (let idx = 0; idx < dataRows.length; idx += 1) {
+      const record = dataRows[idx] ?? [];
+      const name = nameIdx !== -1 ? String(record[nameIdx] ?? '').trim() : '';
       if (!name) continue;
+      if (SUMMARY_OR_HEADER_RE.test(name)) continue;
 
+      const parsedPrice = priceIdx !== -1 ? parseNumericCell(record[priceIdx]) : null;
+      // Skip totals/summary rows in invoices that lack a unit price when a price column exists
+      if (priceIdx !== -1 && (parsedPrice === null || parsedPrice < 0)) continue;
+
+      const inferred = inferItemMetadata(name);
       const category =
-        (categoryKey ? String(record[categoryKey] ?? '').trim() : '') || 'General';
-      const subCategory = subCategoryKey
-        ? String(record[subCategoryKey] ?? '').trim()
-        : '';
-      const unitLabel = unitLabelKey
-        ? String(record[unitLabelKey] ?? '').trim()
-        : '';
+        (categoryIdx !== -1 ? String(record[categoryIdx] ?? '').trim() : '') ||
+        inferred.category ||
+        'General';
+      const subCategory =
+        (subCategoryIdx !== -1 ? String(record[subCategoryIdx] ?? '').trim() : '') ||
+        inferred.subCategory;
+      const unitLabel =
+        (unitLabelIdx !== -1 ? String(record[unitLabelIdx] ?? '').trim() : '') ||
+        inferred.unitLabel;
 
-      const rawSku = skuKey ? String(record[skuKey] ?? '').trim() : '';
+      const rawSku = skuIdx !== -1 ? String(record[skuIdx] ?? '').trim() : '';
       let sku = rawSku;
       if (!sku) {
         sku = generateUniqueSku(category, usedSkus);
@@ -236,10 +387,9 @@ export async function parseExcelWorkbook(
         usedSkus.add(sku.toUpperCase());
       }
 
-      const parsedPrice = priceKey ? parseNumericCell(record[priceKey]) : null;
-      const parsedCost = costKey ? parseNumericCell(record[costKey]) : null;
-      const parsedStock = stockKey ? parseNumericCell(record[stockKey]) : null;
-      const parsedLowStock = lowStockKey ? parseNumericCell(record[lowStockKey]) : null;
+      const parsedCost = costIdx !== -1 ? parseNumericCell(record[costIdx]) : null;
+      const parsedStock = stockIdx !== -1 ? parseNumericCell(record[stockIdx]) : null;
+      const parsedLowStock = lowStockIdx !== -1 ? parseNumericCell(record[lowStockIdx]) : null;
 
       const alreadyExists = existingNames.has(name.toLowerCase());
 
@@ -278,31 +428,37 @@ export async function downloadSampleExcelTemplate(): Promise<void> {
   const XLSX = await import('xlsx');
   const sampleRows = [
     {
-      'Product Name': 'Masala Dosa',
-      Code: 'DOS-101',
-      Category: 'Dosas',
-      Price: 90,
-      Cost: 32,
-      Stock: 50,
-      'Low Stock Alert': 10,
-    },
-    {
-      'Product Name': 'Filter Coffee',
-      Code: 'BEV-101',
-      Category: 'Beverages',
-      Price: 30,
-      Cost: 9,
-      Stock: 100,
-      'Low Stock Alert': 20,
-    },
-    {
-      'Product Name': 'Paneer Tikka',
-      Code: 'STR-101',
-      Category: 'Starters',
-      Price: 180,
-      Cost: 75,
-      Stock: 30,
+      'Product Name': 'Basmati Rice',
+      Code: 'GRA-001',
+      Category: 'Grains & Rice',
+      'Sub-category': 'Packaged',
+      'Size / Unit': '10 kg',
+      Price: 950,
+      Cost: 820,
+      Stock: 25,
       'Low Stock Alert': 5,
+    },
+    {
+      'Product Name': 'Cotton Polo T-Shirt',
+      Code: 'GEN-001',
+      Category: 'Gents',
+      'Sub-category': 'T-Shirt',
+      'Size / Unit': 'XL',
+      Price: 600,
+      Cost: 420,
+      Stock: 16,
+      'Low Stock Alert': 5,
+    },
+    {
+      'Product Name': 'Stretchable Denim Jeans',
+      Code: 'LAD-001',
+      Category: 'Ladies',
+      'Sub-category': 'Jeans',
+      'Size / Unit': '32',
+      Price: 1400,
+      Cost: 980,
+      Stock: 10,
+      'Low Stock Alert': 4,
     },
   ];
   const sheet = XLSX.utils.json_to_sheet(sampleRows);
@@ -310,4 +466,3 @@ export async function downloadSampleExcelTemplate(): Promise<void> {
   XLSX.utils.book_append_sheet(workbook, sheet, 'Inventory');
   XLSX.writeFile(workbook, 'inventory-import-template.xlsx');
 }
-

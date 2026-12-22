@@ -132,7 +132,7 @@ export default function ExcelImportModal({
           <div>
             <h2 className="font-semibold text-slate-900">Import Inventory from Excel / CSV</h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Upload an .xlsx, .xls, or .csv file with columns like Name, Code, Category, Price, Cost, and Stock.
+              Upload an inventory sheet or supplier bill (.xlsx, .xls, .csv) — automatically extracts items, rate, quantity, and sizes while skipping invoice headers and tax totals.
             </p>
           </div>
           <button
