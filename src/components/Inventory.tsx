@@ -42,6 +42,23 @@ interface FormState {
   lowStock: string;
 }
 
+interface VariantDraft {
+  unitLabel: string;
+  sku: string;
+  price: string;
+  cost: string;
+  stock: string;
+}
+
+function makeVariantSku(baseSku: string, unitLabel: string): string {
+  const cleanBase = baseSku.trim() || 'ITEM';
+  const suffix = unitLabel
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '');
+  return suffix ? `${cleanBase}-${suffix}` : cleanBase;
+}
+
 const EMPTY_FORM: FormState = {
   name: '',
   sku: '',
@@ -63,6 +80,9 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
   const [showExcelImport, setShowExcelImport] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [multiVariant, setMultiVariant] = useState(false);
+  const [variants, setVariants] = useState<VariantDraft[]>([]);
+  const [customVariantUnit, setCustomVariantUnit] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -108,12 +128,18 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
   function openCreate() {
     setEditing(null);
     setForm(EMPTY_FORM);
+    setMultiVariant(false);
+    setVariants([]);
+    setCustomVariantUnit('');
     setError(null);
     setShowForm(true);
   }
 
   function openEdit(p: Product) {
     setEditing(p);
+    setMultiVariant(false);
+    setVariants([]);
+    setCustomVariantUnit('');
     setForm({
       name: p.name,
       sku: p.sku,
@@ -129,7 +155,123 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
     setShowForm(true);
   }
 
+  function toggleVariantSize(sizeLabel: string) {
+    setVariants((prev) => {
+      const exists = prev.some((v) => v.unitLabel.toLowerCase() === sizeLabel.toLowerCase());
+      if (exists) {
+        return prev.filter((v) => v.unitLabel.toLowerCase() !== sizeLabel.toLowerCase());
+      }
+      return [
+        ...prev,
+        {
+          unitLabel: sizeLabel,
+          sku: makeVariantSku(form.sku, sizeLabel),
+          price: form.price,
+          cost: form.cost,
+          stock: form.stock,
+        },
+      ];
+    });
+  }
+
+  function addCustomVariantSize() {
+    const clean = customVariantUnit.trim();
+    if (!clean) return;
+    setVariants((prev) => {
+      if (prev.some((v) => v.unitLabel.toLowerCase() === clean.toLowerCase())) return prev;
+      return [
+        ...prev,
+        {
+          unitLabel: clean,
+          sku: makeVariantSku(form.sku, clean),
+          price: form.price,
+          cost: form.cost,
+          stock: form.stock,
+        },
+      ];
+    });
+    setCustomVariantUnit('');
+  }
+
+  function updateVariantField(
+    index: number,
+    patch: Partial<VariantDraft>
+  ) {
+    setVariants((prev) => prev.map((v, i) => (i === index ? { ...v, ...patch } : v)));
+  }
+
+  function toggleMultiMode() {
+    const next = !multiVariant;
+    setMultiVariant(next);
+    if (next && variants.length === 0 && form.unitLabel.trim()) {
+      const label = form.unitLabel.trim();
+      setVariants([
+        {
+          unitLabel: label,
+          sku: makeVariantSku(form.sku, label),
+          price: form.price,
+          cost: form.cost,
+          stock: form.stock,
+        },
+      ]);
+    }
+  }
+
   async function handleSave() {
+    if (!editing && multiVariant) {
+      if (!form.name.trim()) {
+        setError('Product name is required.');
+        return;
+      }
+      if (variants.length === 0) {
+        setError('Select at least one size / unit to create.');
+        return;
+      }
+      const existingSkus = new Set(products.map((p) => p.sku.trim().toUpperCase()));
+      const seen = new Set<string>();
+      for (const v of variants) {
+        const cleanSku = v.sku.trim();
+        if (!cleanSku || !v.price) {
+          setError(`Code and selling price are required for ${v.unitLabel}.`);
+          return;
+        }
+        const key = cleanSku.toUpperCase();
+        if (existingSkus.has(key)) {
+          setError(`Product code "${cleanSku}" already exists.`);
+          return;
+        }
+        if (seen.has(key)) {
+          setError(`Duplicate product code "${cleanSku}".`);
+          return;
+        }
+        seen.add(key);
+      }
+
+      setSaving(true);
+      setError(null);
+      const rows = variants.map((v) => ({
+        name: form.name.trim(),
+        sku: v.sku.trim(),
+        category: form.category.trim() || 'General',
+        sub_category: form.subCategory.trim() || null,
+        unit_label: v.unitLabel.trim() || null,
+        price: parseFloat(v.price) || 0,
+        cost: parseFloat(v.cost) || 0,
+        stock: Math.max(parseInt(v.stock) || 0, 0),
+        low_stock_threshold: Math.max(parseInt(form.lowStock) || 0, 0),
+      }));
+      const err = await onMutate(async () => {
+        await insertProductsWithFallback(rows, shop?.id);
+      });
+      setSaving(false);
+      if (err) {
+        setError(err);
+        return;
+      }
+      setShowForm(false);
+      return;
+    }
+
     if (!form.name.trim() || !form.sku.trim() || !form.price) {
       setError('Name, code, and price are required.');
       return;
@@ -472,50 +614,135 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                 </Field>
               </div>
 
-              <Field label={preset.unitLabel}>
-                <input
-                  value={form.unitLabel}
-                  onChange={(e) => setForm({ ...form, unitLabel: e.target.value })}
-                  placeholder={preset.unitPlaceholder}
-                  list="unit-list"
-                  className={inputCls}
-                />
-                <datalist id="unit-list">
-                  {preset.units.map((u) => (
-                    <option key={u} value={u} />
-                  ))}
-                </datalist>
-                <div className="flex flex-wrap gap-1.5 mt-2">
-                  {preset.units.map((u) => (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="block text-xs font-medium text-slate-500">
+                    {preset.unitLabel}
+                  </span>
+                  {!editing && (
                     <button
-                      key={u}
                       type="button"
-                      onClick={() => setForm({ ...form, unitLabel: u })}
-                      className={`px-2.5 py-0.5 rounded-md text-[11px] border transition-colors ${
-                        form.unitLabel === u
-                          ? 'bg-emerald-600 text-white border-emerald-600'
+                      onClick={toggleMultiMode}
+                      className={`text-[11px] font-medium px-2 py-0.5 rounded-md border transition-colors ${
+                        multiVariant
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                           : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-400'
                       }`}
                     >
-                      {u}
+                      {multiVariant ? 'Multi-size ON (pick multiple)' : '+ Add multiple sizes'}
                     </button>
-                  ))}
+                  )}
                 </div>
-              </Field>
+
+                {!multiVariant ? (
+                  <>
+                    <input
+                      value={form.unitLabel}
+                      onChange={(e) => setForm({ ...form, unitLabel: e.target.value })}
+                      placeholder={preset.unitPlaceholder}
+                      list="unit-list"
+                      className={inputCls}
+                    />
+                    <datalist id="unit-list">
+                      {preset.units.map((u) => (
+                        <option key={u} value={u} />
+                      ))}
+                    </datalist>
+                    <div className="flex flex-wrap gap-1.5">
+                      {preset.units.map((u) => (
+                        <button
+                          key={u}
+                          type="button"
+                          onClick={() => setForm({ ...form, unitLabel: u })}
+                          className={`px-2.5 py-0.5 rounded-md text-[11px] border transition-colors ${
+                            form.unitLabel === u
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-400'
+                          }`}
+                        >
+                          {u}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div className="space-y-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+                    <div className="flex flex-wrap gap-1.5">
+                      {preset.units.map((u) => {
+                        const active = variants.some(
+                          (v) => v.unitLabel.toLowerCase() === u.toLowerCase()
+                        );
+                        return (
+                          <button
+                            key={u}
+                            type="button"
+                            onClick={() => toggleVariantSize(u)}
+                            className={`px-2.5 py-0.5 rounded-md text-[11px] border transition-colors ${
+                              active
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'
+                            }`}
+                          >
+                            {u}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        value={customVariantUnit}
+                        onChange={(e) => setCustomVariantUnit(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            addCustomVariantSize();
+                          }
+                        }}
+                        placeholder="Custom size/unit (e.g. 42 or 2.5 kg)"
+                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={addCustomVariantSize}
+                        className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Selling price">
+                <Field label={multiVariant ? 'Default selling price' : 'Selling price'}>
                   <input
                     value={form.price}
-                    onChange={(e) => setForm({ ...form, price: e.target.value.replace(/[^0-9.]/g, '') })}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/[^0-9.]/g, '');
+                      setForm({ ...form, price: val });
+                      if (multiVariant) {
+                        setVariants((prev) =>
+                          prev.map((v) => ({ ...v, price: v.price || val }))
+                        );
+                      }
+                    }}
                     placeholder="0.00"
                     inputMode="decimal"
                     className={inputCls}
                   />
                 </Field>
-                <Field label="Cost price">
+                <Field label={multiVariant ? 'Default cost price' : 'Cost price'}>
                   <input
                     value={form.cost}
-                    onChange={(e) => setForm({ ...form, cost: e.target.value.replace(/[^0-9.]/g, '') })}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/[^0-9.]/g, '');
+                      setForm({ ...form, cost: val });
+                      if (multiVariant) {
+                        setVariants((prev) =>
+                          prev.map((v) => ({ ...v, cost: v.cost || val }))
+                        );
+                      }
+                    }}
                     placeholder="0.00"
                     inputMode="decimal"
                     className={inputCls}
@@ -523,10 +750,18 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                 </Field>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Stock on hand">
+                <Field label={multiVariant ? 'Default stock each' : 'Stock on hand'}>
                   <input
                     value={form.stock}
-                    onChange={(e) => setForm({ ...form, stock: e.target.value.replace(/[^0-9]/g, '') })}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/[^0-9]/g, '');
+                      setForm({ ...form, stock: val });
+                      if (multiVariant) {
+                        setVariants((prev) =>
+                          prev.map((v) => ({ ...v, stock: v.stock || val }))
+                        );
+                      }
+                    }}
                     placeholder="0"
                     inputMode="numeric"
                     className={inputCls}
@@ -542,6 +777,87 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                   />
                 </Field>
               </div>
+
+              {!editing && multiVariant && variants.length > 0 && (
+                <div className="rounded-xl border border-slate-200 overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-100 text-slate-400">
+                        <th className="text-left p-2 font-medium">Size / Unit</th>
+                        <th className="text-left p-2 font-medium">Code</th>
+                        <th className="text-right p-2 font-medium">Price</th>
+                        <th className="text-right p-2 font-medium">Cost</th>
+                        <th className="text-right p-2 font-medium">Stock</th>
+                        <th className="p-2 w-6" />
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {variants.map((v, idx) => (
+                        <tr key={v.unitLabel}>
+                          <td className="p-2 font-medium text-slate-900 whitespace-nowrap">
+                            {v.unitLabel}
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              value={v.sku}
+                              onChange={(e) => updateVariantField(idx, { sku: e.target.value })}
+                              className="w-24 px-2 py-1 rounded border border-slate-200 font-mono text-xs"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              value={v.price}
+                              onChange={(e) =>
+                                updateVariantField(idx, {
+                                  price: e.target.value.replace(/[^0-9.]/g, ''),
+                                })
+                              }
+                              inputMode="decimal"
+                              placeholder="0"
+                              className="w-16 px-2 py-1 rounded border border-slate-200 text-right text-xs"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              value={v.cost}
+                              onChange={(e) =>
+                                updateVariantField(idx, {
+                                  cost: e.target.value.replace(/[^0-9.]/g, ''),
+                                })
+                              }
+                              inputMode="decimal"
+                              placeholder="0"
+                              className="w-16 px-2 py-1 rounded border border-slate-200 text-right text-xs"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              value={v.stock}
+                              onChange={(e) =>
+                                updateVariantField(idx, {
+                                  stock: e.target.value.replace(/[^0-9]/g, ''),
+                                })
+                              }
+                              inputMode="numeric"
+                              placeholder="0"
+                              className="w-14 px-2 py-1 rounded border border-slate-200 text-right text-xs"
+                            />
+                          </td>
+                          <td className="p-1.5 text-center">
+                            <button
+                              type="button"
+                              onClick={() => toggleVariantSize(v.unitLabel)}
+                              className="text-slate-400 hover:text-red-500"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
               {error && (
                 <div className="p-3 rounded-lg bg-red-50 text-red-600 text-xs">{error}</div>
               )}

@@ -16,6 +16,7 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [subCategory, setSubCategory] = useState('All');
+  const [selectedVariantByGroup, setSelectedVariantByGroup] = useState<Record<string, string>>({});
   const [cart, setCart] = useState<CartLine[]>([]);
   const [discount, setDiscount] = useState('0');
   const [customerName, setCustomerName] = useState('');
@@ -59,6 +60,47 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
       }),
     [products, category, subCategory, search]
   );
+
+  const productGroups = useMemo(() => {
+    const SIZE_ORDER = ['xs', 's', 'm', 'l', 'xl', 'xxl', '3xl'];
+    const map = new Map<string, { key: string; name: string; category: string; subCategory: string | null; variants: Product[] }>();
+
+    for (const p of filtered) {
+      const key = p.unit_label
+        ? `${p.name.trim().toLowerCase()}|${p.category.trim().toLowerCase()}|${(p.sub_category ?? '').trim().toLowerCase()}`
+        : `single-${p.id}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.variants.push(p);
+      } else {
+        map.set(key, {
+          key,
+          name: p.name,
+          category: p.category,
+          subCategory: p.sub_category ?? null,
+          variants: [p],
+        });
+      }
+    }
+
+    for (const group of map.values()) {
+      if (group.variants.length > 1) {
+        group.variants.sort((a, b) => {
+          const ua = (a.unit_label ?? '').trim().toLowerCase();
+          const ub = (b.unit_label ?? '').trim().toLowerCase();
+          const ia = SIZE_ORDER.indexOf(ua);
+          const ib = SIZE_ORDER.indexOf(ub);
+          if (ia !== -1 && ib !== -1) return ia - ib;
+          const na = parseFloat(ua);
+          const nb = parseFloat(ub);
+          if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
+          return ua.localeCompare(ub);
+        });
+      }
+    }
+
+    return Array.from(map.values());
+  }, [filtered]);
 
   const subtotal = cart.reduce((s, l) => s + l.product.price * l.quantity, 0);
   const discountValue = Math.min(Math.max(parseFloat(discount) || 0, 0), subtotal);
@@ -289,55 +331,149 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
-            {filtered.map((p) => {
-              const inCart = cart.find((l) => l.product.id === p.id);
-              const out = p.stock <= 0;
+            {productGroups.map((group) => {
+              if (group.variants.length === 1) {
+                const p = group.variants[0];
+                const inCart = cart.find((l) => l.product.id === p.id);
+                const out = p.stock <= 0;
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => addToCart(p)}
+                    disabled={out}
+                    className={`text-left p-4 rounded-2xl border bg-white transition-all ${out
+                        ? 'border-slate-200 opacity-50 cursor-not-allowed'
+                        : 'border-slate-200 hover:border-slate-900 hover:shadow-md active:scale-[0.98]'
+                      } ${inCart ? 'ring-2 ring-emerald-500 border-transparent' : ''}`}
+                  >
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wide">
+                        {p.sub_category ? `${p.category} · ${p.sub_category}` : p.category}
+                      </span>
+                      {inCart && (
+                        <span className="w-5 h-5 rounded-full bg-emerald-500 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                          {inCart.quantity}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="font-medium text-sm text-slate-900 leading-snug line-clamp-2">
+                        {p.name}
+                      </p>
+                      {p.unit_label && (
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-medium shrink-0">
+                          {p.unit_label}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-3 flex items-center justify-between">
+                      <span className="font-semibold text-slate-900">
+                        {formatMoney(p.price, shop)}
+                      </span>
+                      <span
+                        className={`text-xs ${out
+                            ? 'text-red-500 font-medium'
+                            : p.stock <= p.low_stock_threshold
+                              ? 'text-amber-600 font-medium'
+                              : 'text-slate-400'
+                          }`}
+                      >
+                        {out ? 'Out of stock' : `${p.stock} left`}
+                      </span>
+                    </div>
+                  </button>
+                );
+              }
+
+              const activeId = selectedVariantByGroup[group.key];
+              const active =
+                group.variants.find((v) => v.id === activeId) ??
+                group.variants.find((v) => v.stock > 0) ??
+                group.variants[0];
+              const totalInCart = group.variants.reduce((sum, v) => {
+                const line = cart.find((l) => l.product.id === v.id);
+                return sum + (line?.quantity ?? 0);
+              }, 0);
+              const out = active.stock <= 0;
+
               return (
-                <button
-                  key={p.id}
-                  onClick={() => addToCart(p)}
-                  disabled={out}
-                  className={`text-left p-4 rounded-2xl border bg-white transition-all ${out
-                      ? 'border-slate-200 opacity-50 cursor-not-allowed'
-                      : 'border-slate-200 hover:border-slate-900 hover:shadow-md active:scale-[0.98]'
-                    } ${inCart ? 'ring-2 ring-emerald-500 border-transparent' : ''}`}
+                <div
+                  key={group.key}
+                  className={`p-4 rounded-2xl border bg-white flex flex-col justify-between transition-all ${
+                    totalInCart > 0
+                      ? 'ring-2 ring-emerald-500 border-transparent'
+                      : 'border-slate-200 hover:border-slate-400'
+                  }`}
                 >
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wide">
-                      {p.sub_category ? `${p.category} · ${p.sub_category}` : p.category}
-                    </span>
-                    {inCart && (
-                      <span className="w-5 h-5 rounded-full bg-emerald-500 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-                        {inCart.quantity}
+                  <div>
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wide">
+                        {group.subCategory ? `${group.category} · ${group.subCategory}` : group.category}
                       </span>
-                    )}
-                  </div>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="font-medium text-sm text-slate-900 leading-snug line-clamp-2">
-                      {p.name}
+                      {totalInCart > 0 && (
+                        <span className="w-5 h-5 rounded-full bg-emerald-500 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                          {totalInCart}
+                        </span>
+                      )}
+                    </div>
+                    <p className="font-medium text-sm text-slate-900 leading-snug line-clamp-2 mb-2.5">
+                      {group.name}
                     </p>
-                    {p.unit_label && (
-                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-medium shrink-0">
-                        {p.unit_label}
-                      </span>
-                    )}
+                    <div className="flex flex-wrap gap-1.5 mb-3">
+                      {group.variants.map((v) => {
+                        const isSelected = v.id === active.id;
+                        const vCart = cart.find((l) => l.product.id === v.id)?.quantity ?? 0;
+                        return (
+                          <button
+                            key={v.id}
+                            type="button"
+                            onClick={() =>
+                              setSelectedVariantByGroup((prev) => ({
+                                ...prev,
+                                [group.key]: v.id,
+                              }))
+                            }
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-medium border transition-colors ${
+                              isSelected
+                                ? 'bg-slate-900 text-white border-slate-900'
+                                : v.stock <= 0
+                                  ? 'bg-slate-50 text-slate-300 border-slate-200 line-through'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400'
+                            }`}
+                          >
+                            {v.unit_label}
+                            {vCart > 0 ? ` (${vCart})` : ''}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="mt-3 flex items-center justify-between">
-                    <span className="font-semibold text-slate-900">
-                      {formatMoney(p.price, shop)}
-                    </span>
-                    <span
-                      className={`text-xs ${out
-                          ? 'text-red-500 font-medium'
-                          : p.stock <= p.low_stock_threshold
-                            ? 'text-amber-600 font-medium'
-                            : 'text-slate-400'
-                        }`}
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-sm text-slate-900">
+                        {formatMoney(active.price, shop)}
+                      </p>
+                      <p
+                        className={`text-[11px] ${out
+                            ? 'text-red-500 font-medium'
+                            : active.stock <= active.low_stock_threshold
+                              ? 'text-amber-600 font-medium'
+                              : 'text-slate-400'
+                          }`}
+                      >
+                        {out ? 'Out of stock' : `${active.stock} left`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => addToCart(active)}
+                      disabled={out}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                     >
-                      {out ? 'Out of stock' : `${p.stock} left`}
-                    </span>
+                      + Add
+                    </button>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
