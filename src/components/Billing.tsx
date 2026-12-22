@@ -27,7 +27,6 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
   const [error, setError] = useState<string | null>(null);
 
   const taxRatePct = shop?.tax_rate ?? 5;
-  const symbol = shop?.currency_symbol ?? '₹';
 
   const categories = useMemo(
     () => ['All', ...Array.from(new Set(products.map((p) => p.category))).sort()],
@@ -103,7 +102,8 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
   }, [filtered]);
 
   const subtotal = cart.reduce((s, l) => s + l.product.price * l.quantity, 0);
-  const discountValue = Math.min(Math.max(parseFloat(discount) || 0, 0), subtotal);
+  const discountPct = Math.min(Math.max(parseFloat(discount) || 0, 0), 100);
+  const discountValue = Math.round(subtotal * (discountPct / 100) * 100) / 100;
   const tax = Math.round((subtotal - discountValue) * (taxRatePct / 100) * 100) / 100;
   const total = Math.round((subtotal - discountValue + tax) * 100) / 100;
 
@@ -559,16 +559,20 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">
-                {symbol}
-              </span>
               <input
                 value={discount}
-                onChange={(e) => setDiscount(e.target.value.replace(/[^0-9.]/g, ''))}
-                placeholder="Discount"
+                onChange={(e) => {
+                  const cleaned = e.target.value.replace(/[^0-9.]/g, '');
+                  const num = parseFloat(cleaned);
+                  setDiscount(!isNaN(num) && num > 100 ? '100' : cleaned);
+                }}
+                placeholder="Discount %"
                 inputMode="decimal"
-                className="w-full pl-7 pr-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                className="w-full pl-3 pr-7 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"
               />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">
+                %
+              </span>
             </div>
             <select
               value={paymentMethod}
@@ -589,7 +593,7 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
             </div>
             {discountValue > 0 && (
               <div className="flex justify-between text-emerald-600">
-                <span>Discount</span>
+                <span>Discount ({discountPct}%)</span>
                 <span>-{formatMoney(discountValue, shop)}</span>
               </div>
             )}
