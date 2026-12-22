@@ -91,5 +91,5 @@ export async function checkout(
     if (rpcErr) throw rpcErr;
   }
 
-  return bill as Bill;
+  return { ...(bill as Bill), bill_items: items };
 }

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Printer, Receipt, X } from 'lucide-react';
+import { ChevronDown, Receipt, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { Bill, BillItem } from '@/lib/types';
-import { printReceipt } from '@/lib/print-receipt';
 import { formatDate } from '@/lib/utils';
 import { formatMoney, useShop } from '@/lib/shop-context';
+import BillActions from '@/components/BillActions';
 
 export default function Sales() {
   const { shop } = useShop();
@@ -172,6 +172,9 @@ export default function Sales() {
                 <div>
                   <p className="text-xs text-slate-400">Customer</p>
                   <p className="text-slate-900">{selected.customer_name}</p>
+                  {selected.customer_phone && (
+                    <p className="text-xs text-slate-500 mt-0.5">{selected.customer_phone}</p>
+                  )}
                 </div>
                 <div>
                   <p className="text-xs text-slate-400">Payment</p>
@@ -212,13 +215,20 @@ export default function Sales() {
                 <span>Total</span>
                 <span>{formatMoney(selected.total, shop)}</span>
               </div>
-              <button
-                onClick={() => printReceipt({ bill: selected, items, shop })}
-                disabled={loadingItems}
-                className="w-full mt-2 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
-              >
-                <Printer className="w-4 h-4" /> Print Bill
-              </button>
+              <div className="pt-2">
+                <BillActions
+                  bill={selected}
+                  items={items}
+                  shop={shop}
+                  disabled={loadingItems}
+                  onPhoneSaved={(phone) => {
+                    setSelected((prev) => (prev ? { ...prev, customer_phone: phone } : prev));
+                    setBills((prev) =>
+                      prev.map((b) => (b.id === selected.id ? { ...b, customer_phone: phone } : b))
+                    );
+                  }}
+                />
+              </div>
             </div>
           </div>
         </div>
