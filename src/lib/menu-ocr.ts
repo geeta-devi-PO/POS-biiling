@@ -1,17 +1,7 @@
 import type { Product } from '@/lib/types';
+import { generateUniqueSku, type ImportProductRow } from '@/lib/product-import';
 
-export interface ParsedMenuItem {
-  id: string;
-  selected: boolean;
-  name: string;
-  sku: string;
-  category: string;
-  price: string;
-  cost: string;
-  stock: string;
-  lowStock: string;
-  alreadyExists: boolean;
-}
+export type ParsedMenuItem = ImportProductRow;
 
 const NOISE_PATTERN =
   /\b(gst|gstin|fssai|ph|phone|mob|mobile|tel|call|address|road|street|nagar|email|www\.|http|@|thank you|welcome|open|timings|home delivery|parcel|packing)\b/i;
@@ -20,29 +10,6 @@ function toTitleCase(input: string): string {
   return input
     .toLowerCase()
     .replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
-}
-
-function categoryPrefix(category: string): string {
-  const letters = category.replace(/[^a-zA-Z]/g, '').toUpperCase();
-  if (letters.length >= 3) return letters.slice(0, 3);
-  if (letters.length > 0) return letters.padEnd(3, 'X');
-  return 'MNU';
-}
-
-export function generateUniqueSku(category: string, usedSkus: Set<string>): string {
-  const prefix = categoryPrefix(category);
-  let num = 1;
-  while (num < 10000) {
-    const candidate = `${prefix}-${String(num).padStart(3, '0')}`;
-    if (!usedSkus.has(candidate.toUpperCase())) {
-      usedSkus.add(candidate.toUpperCase());
-      return candidate;
-    }
-    num += 1;
-  }
-  const fallback = `${prefix}-${Date.now().toString().slice(-4)}`;
-  usedSkus.add(fallback.toUpperCase());
-  return fallback;
 }
 
 function cleanItemName(raw: string): string {
@@ -167,4 +134,3 @@ export async function extractTextFromMenuImage(
     await worker.terminate();
   }
 }
-

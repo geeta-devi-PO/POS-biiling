@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   Boxes,
+  FileSpreadsheet,
   ImagePlus,
   Pencil,
   Plus,
@@ -16,6 +17,7 @@ import type { Product } from '@/lib/types';
 import { formatMoney } from '@/lib/shop-context';
 import { useShop } from '@/lib/shop-context';
 import MenuImageImportModal from '@/components/MenuImageImportModal';
+import ExcelImportModal from '@/components/ExcelImportModal';
 
 export type MutateFn = (action: () => Promise<void>) => Promise<string | null>;
 
@@ -49,6 +51,7 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [showMenuImport, setShowMenuImport] = useState(false);
+  const [showExcelImport, setShowExcelImport] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
@@ -174,18 +177,26 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
             className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
           />
         </div>
-        <button
-          onClick={() => setShowMenuImport(true)}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors"
-        >
-          <ImagePlus className="w-4 h-4" /> Import from Menu
-        </button>
-        <button
-          onClick={openCreate}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors"
-        >
-          <Plus className="w-4 h-4" /> Add Product
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setShowExcelImport(true)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors"
+          >
+            <FileSpreadsheet className="w-4 h-4" /> Import Excel
+          </button>
+          <button
+            onClick={() => setShowMenuImport(true)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors"
+          >
+            <ImagePlus className="w-4 h-4" /> Import from Menu
+          </button>
+          <button
+            onClick={openCreate}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors"
+          >
+            <Plus className="w-4 h-4" /> Add Product
+          </button>
+        </div>
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
@@ -395,6 +406,14 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
           categories={categories}
           onMutate={onMutate}
           onClose={() => setShowMenuImport(false)}
+        />
+      )}
+      {showExcelImport && (
+        <ExcelImportModal
+          products={products}
+          categories={categories}
+          onMutate={onMutate}
+          onClose={() => setShowExcelImport(false)}
         />
       )}
     </div>
