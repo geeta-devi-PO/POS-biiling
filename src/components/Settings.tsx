@@ -14,7 +14,7 @@ const CURRENCY_PRESETS: { code: string; symbol: string; label: string }[] = [
 
 export default function Settings() {
   const { shop, updateShop } = useShop();
-  const [name, setName] = useState(shop?.name ?? '');
+  const shopName = shop?.name ?? '';
   const [shopType, setShopType] = useState<ShopType>(normalizeShopType(shop?.shop_type));
   const [phone, setPhone] = useState(shop?.phone ?? '');
   const [address, setAddress] = useState(shop?.address ?? '');
@@ -29,7 +29,6 @@ export default function Settings() {
 
   useEffect(() => {
     if (!shop) return;
-    setName(shop.name);
     setShopType(normalizeShopType(shop.shop_type));
     setPhone(shop.phone ?? '');
     setAddress(shop.address ?? '');
@@ -47,10 +46,6 @@ export default function Settings() {
   }
 
   async function handleSave() {
-    if (!name.trim()) {
-      setError('Shop name is required.');
-      return;
-    }
     const rate = parseFloat(taxRate);
     if (isNaN(rate) || rate < 0 || rate > 100) {
       setError('Tax rate must be between 0 and 100.');
@@ -62,7 +57,7 @@ export default function Settings() {
     const cleanGst = gstNumber.trim().toUpperCase();
     const cleanFssai = fssaiNumber.trim();
     const err = await updateShop({
-      name: name.trim(),
+      name: shopName,
       shop_type: shopType,
       phone: phone.trim() || null,
       address: address.trim() || null,
@@ -105,10 +100,14 @@ export default function Settings() {
         <label className="block">
           <span className="block text-xs font-medium text-slate-500 mb-1.5">Shop / Business name</span>
           <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
+            value={shopName}
+            readOnly
+            disabled
+            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-slate-500 text-sm cursor-not-allowed"
           />
+          <span className="block text-[11px] text-slate-400 mt-1">
+            Shop name cannot be changed after account creation.
+          </span>
         </label>
 
         <label className="block">
