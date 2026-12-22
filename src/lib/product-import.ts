@@ -1,5 +1,5 @@
-import { supabase } from '@/lib/supabase';
 import type { Product } from '@/lib/types';
+import { insertProductsWithFallback } from '@/lib/product-extras';
 
 export interface ImportProductRow {
   id: string;
@@ -7,6 +7,8 @@ export interface ImportProductRow {
   name: string;
   sku: string;
   category: string;
+  subCategory: string;
+  unitLabel: string;
   price: string;
   cost: string;
   stock: string;
@@ -56,6 +58,8 @@ export function createBlankImportRow(
     name: '',
     sku: generateUniqueSku(category, usedSkus),
     category,
+    subCategory: '',
+    unitLabel: '',
     price: '',
     cost: '0',
     stock: String(Math.max(defaultStock, 0)),
@@ -67,7 +71,8 @@ export function createBlankImportRow(
 export async function importProductRows(
   rows: ImportProductRow[],
   existingProducts: Product[],
-  onMutate: MutateAction
+  onMutate: MutateAction,
+  shopId?: string | null
 ): Promise<string | null> {
   const chosen = rows.filter((r) => r.selected);
   if (chosen.length === 0) {
@@ -98,6 +103,8 @@ export async function importProductRows(
     name: row.name.trim(),
     sku: row.sku.trim(),
     category: row.category.trim() || 'General',
+    sub_category: row.subCategory.trim() || null,
+    unit_label: row.unitLabel.trim() || null,
     price: Math.round((parseFloat(row.price) || 0) * 100) / 100,
     cost: Math.round((parseFloat(row.cost) || 0) * 100) / 100,
     stock: Math.max(parseInt(row.stock) || 0, 0),
@@ -105,8 +112,7 @@ export async function importProductRows(
   }));
 
   return onMutate(async () => {
-    const { error } = await supabase.from('products').insert(payload);
-    if (error) throw error;
+    await insertProductsWithFallback(payload, shopId);
   });
 }
 
@@ -116,6 +122,8 @@ const COLUMN_ALIASES = {
   name: ['name', 'productname', 'item', 'itemname', 'dish', 'dishname', 'menuitem', 'title', 'product'],
   sku: ['sku', 'code', 'productcode', 'itemcode', 'barcode'],
   category: ['category', 'cat', 'group', 'section', 'type', 'department'],
+  subCategory: ['subcategory', 'subcat', 'subtype', 'subitem'],
+  unitLabel: ['size', 'unit', 'unitlabel', 'weight', 'pack', 'packsize', 'measurement', 'variant'],
   price: ['price', 'sellingprice', 'saleprice', 'rate', 'mrp', 'amount', 'unitprice'],
   cost: ['cost', 'costprice', 'purchaseprice', 'buyingprice', 'cp'],
   stock: ['stock', 'qty', 'quantity', 'openingstock', 'stockonhand', 'inventory', 'count'],
@@ -191,6 +199,8 @@ export async function parseExcelWorkbook(
       null;
     const skuKey = findColumnKey(headers, COLUMN_ALIASES.sku);
     const categoryKey = findColumnKey(headers, COLUMN_ALIASES.category);
+    const subCategoryKey = findColumnKey(headers, COLUMN_ALIASES.subCategory);
+    const unitLabelKey = findColumnKey(headers, COLUMN_ALIASES.unitLabel);
     const priceKey =
       findColumnKey(headers, COLUMN_ALIASES.price) ??
       headers.find((h) => h !== nameKey && parseNumericCell(rawRows[0][h]) !== null) ??
@@ -211,6 +221,12 @@ export async function parseExcelWorkbook(
 
       const category =
         (categoryKey ? String(record[categoryKey] ?? '').trim() : '') || 'General';
+      const subCategory = subCategoryKey
+        ? String(record[subCategoryKey] ?? '').trim()
+        : '';
+      const unitLabel = unitLabelKey
+        ? String(record[unitLabelKey] ?? '').trim()
+        : '';
 
       const rawSku = skuKey ? String(record[skuKey] ?? '').trim() : '';
       let sku = rawSku;
@@ -233,6 +249,8 @@ export async function parseExcelWorkbook(
         name,
         sku,
         category,
+        subCategory,
+        unitLabel,
         price: parsedPrice !== null && parsedPrice >= 0 ? String(parsedPrice) : '0',
         cost: parsedCost !== null && parsedCost >= 0 ? String(parsedCost) : '0',
         stock:

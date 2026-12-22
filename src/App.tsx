@@ -10,8 +10,10 @@ import {
   Store,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import type { Bill, Product, Shop } from '@/lib/types';
+import type { Bill, Product, Shop, ShopType } from '@/lib/types';
 import { ShopContext, type ShopContextValue, type ShopUpdateValues } from '@/lib/shop-context';
+import { normalizeShopType } from '@/lib/shop-presets';
+import { mergeProductExtras } from '@/lib/product-extras';
 import Auth from '@/components/Auth';
 import Billing from '@/components/Billing';
 import Inventory from '@/components/Inventory';
@@ -36,21 +38,37 @@ interface LocalShopExtras {
   fssai_number: string | null;
   phone: string | null;
   address: string | null;
+  shop_type: ShopType | null;
 }
 
 function readLocalShopExtras(shopId: string): LocalShopExtras {
   try {
     const raw = localStorage.getItem(`pos_shop_registrations_${shopId}`);
-    if (!raw) return { gst_number: null, fssai_number: null, phone: null, address: null };
+    if (!raw) {
+      return {
+        gst_number: null,
+        fssai_number: null,
+        phone: null,
+        address: null,
+        shop_type: null,
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<LocalShopExtras>;
     return {
       gst_number: parsed.gst_number ?? null,
       fssai_number: parsed.fssai_number ?? null,
       phone: parsed.phone ?? null,
       address: parsed.address ?? null,
+      shop_type: parsed.shop_type ? normalizeShopType(parsed.shop_type) : null,
     };
   } catch {
-    return { gst_number: null, fssai_number: null, phone: null, address: null };
+    return {
+      gst_number: null,
+      fssai_number: null,
+      phone: null,
+      address: null,
+      shop_type: null,
+    };
   }
 }
 
@@ -129,16 +147,21 @@ export default function App() {
         const { data: userData } = await supabase.auth.getUser();
         const meta = (userData.user?.user_metadata ?? {}) as {
           shop_name?: string;
+          shop_type?: string;
           phone?: string;
           address?: string;
         };
         const metaName = meta.shop_name?.trim();
+        const metaType = meta.shop_type ? normalizeShopType(meta.shop_type) : null;
         const metaPhone = meta.phone?.trim() || null;
         const metaAddress = meta.address?.trim() || null;
 
         const patch: Record<string, unknown> = {};
         if (metaName && (row.name === 'Bai Behen Dosa' || row.name === 'My Shop')) {
           patch.name = metaName;
+        }
+        if ('shop_type' in row && metaType && row.shop_type === 'restaurant') {
+          patch.shop_type = metaType;
         }
         if ('phone' in row && !row.phone && metaPhone) patch.phone = metaPhone;
         if ('address' in row && !row.address && metaAddress) patch.address = metaAddress;
@@ -153,10 +176,15 @@ export default function App() {
           if (updated) row = updated as Shop & Record<string, unknown>;
         }
 
-        if ((metaPhone && !('phone' in row)) || (metaAddress && !('address' in row))) {
+        if (
+          (metaPhone && !('phone' in row)) ||
+          (metaAddress && !('address' in row)) ||
+          (metaType && !('shop_type' in row))
+        ) {
           writeLocalShopExtras(row.id, {
             phone: localExtras.phone ?? metaPhone,
             address: localExtras.address ?? metaAddress,
+            shop_type: localExtras.shop_type ?? metaType,
           });
         }
         try {
@@ -169,6 +197,10 @@ export default function App() {
       const latestExtras = readLocalShopExtras(row.id);
       setShop({
         ...row,
+        shop_type:
+          'shop_type' in row
+            ? normalizeShopType(row.shop_type as string | undefined)
+            : (latestExtras.shop_type ?? 'restaurant'),
         gst_number: 'gst_number' in row ? row.gst_number : latestExtras.gst_number,
         fssai_number: 'fssai_number' in row ? row.fssai_number : latestExtras.fssai_number,
         phone: 'phone' in row ? row.phone : latestExtras.phone,
@@ -190,7 +222,7 @@ export default function App() {
       if (err) {
         const missingExtraCol =
           err.code === 'PGRST204' ||
-          /gst_number|fssai_number|phone|address/i.test(err.message);
+          /gst_number|fssai_number|phone|address|shop_type/i.test(err.message);
         if (!missingExtraCol) return err.message;
 
         const cols = dbShopColumnsRef.current;
@@ -200,6 +232,7 @@ export default function App() {
           currency_symbol: values.currency_symbol,
           tax_rate: values.tax_rate,
         };
+        if (cols.has('shop_type')) corePayload.shop_type = values.shop_type;
         if (cols.has('gst_number')) corePayload.gst_number = values.gst_number;
         if (cols.has('fssai_number')) corePayload.fssai_number = values.fssai_number;
         if (cols.has('phone')) corePayload.phone = values.phone;
@@ -212,6 +245,7 @@ export default function App() {
         if (coreErr) return coreErr.message;
 
         writeLocalShopExtras(shop.id, {
+          shop_type: values.shop_type,
           gst_number: values.gst_number,
           fssai_number: values.fssai_number,
           phone: values.phone,
@@ -242,11 +276,11 @@ export default function App() {
         .limit(200),
     ]);
     if (productsRes.error) setError(productsRes.error.message);
-    else setProducts((productsRes.data ?? []) as Product[]);
+    else setProducts(mergeProductExtras((productsRes.data ?? []) as Product[], shop?.id));
     if (billsRes.error) setError(billsRes.error.message);
     else setBills((billsRes.data ?? []) as Bill[]);
     setLoading(false);
-  }, []);
+  }, [shop?.id]);
 
   useEffect(() => {
     if (isSupabaseConfigured && session && !shopLoading) refresh();

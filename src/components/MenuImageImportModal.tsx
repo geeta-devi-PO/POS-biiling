@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Product } from '@/lib/types';
+import { useShop } from '@/lib/shop-context';
 import {
   extractTextFromMenuImage,
   parseMenuText,
@@ -29,6 +30,7 @@ export default function MenuImageImportModal({
   onMutate,
   onClose,
 }: MenuImageImportModalProps) {
+  const { shop } = useShop();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string>('');
   const [scanning, setScanning] = useState(false);
@@ -130,7 +132,7 @@ export default function MenuImageImportModal({
   async function handleImport() {
     setSaving(true);
     setError(null);
-    const err = await importProductRows(items, products, onMutate);
+    const err = await importProductRows(items, products, onMutate, shop?.id);
     setSaving(false);
     if (err) {
       setError(err);

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useShop } from '@/lib/shop-context';
+import type { ShopType } from '@/lib/types';
+import { normalizeShopType, SHOP_TYPE_LIST } from '@/lib/shop-presets';
 
 const CURRENCY_PRESETS: { code: string; symbol: string; label: string }[] = [
   { code: 'INR', symbol: '₹', label: 'Indian Rupee' },
@@ -13,6 +15,7 @@ const CURRENCY_PRESETS: { code: string; symbol: string; label: string }[] = [
 export default function Settings() {
   const { shop, updateShop } = useShop();
   const [name, setName] = useState(shop?.name ?? '');
+  const [shopType, setShopType] = useState<ShopType>(normalizeShopType(shop?.shop_type));
   const [phone, setPhone] = useState(shop?.phone ?? '');
   const [address, setAddress] = useState(shop?.address ?? '');
   const [currencyCode, setCurrencyCode] = useState(shop?.currency_code ?? 'INR');
@@ -27,6 +30,7 @@ export default function Settings() {
   useEffect(() => {
     if (!shop) return;
     setName(shop.name);
+    setShopType(normalizeShopType(shop.shop_type));
     setPhone(shop.phone ?? '');
     setAddress(shop.address ?? '');
     setCurrencyCode(shop.currency_code);
@@ -59,6 +63,7 @@ export default function Settings() {
     const cleanFssai = fssaiNumber.trim();
     const err = await updateShop({
       name: name.trim(),
+      shop_type: shopType,
       phone: phone.trim() || null,
       address: address.trim() || null,
       currency_code: currencyCode,
@@ -83,7 +88,22 @@ export default function Settings() {
         </div>
 
         <label className="block">
-          <span className="block text-xs font-medium text-slate-500 mb-1.5">Shop / Restaurant name</span>
+          <span className="block text-xs font-medium text-slate-500 mb-1.5">Shop type</span>
+          <select
+            value={shopType}
+            onChange={(e) => setShopType(normalizeShopType(e.target.value))}
+            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+          >
+            {SHOP_TYPE_LIST.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="block">
+          <span className="block text-xs font-medium text-slate-500 mb-1.5">Shop / Business name</span>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}

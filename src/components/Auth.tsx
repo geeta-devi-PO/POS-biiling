@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { Store } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import type { ShopType } from '@/lib/types';
+import { getShopPreset, SHOP_TYPE_LIST } from '@/lib/shop-presets';
 
 export default function Auth() {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [shopType, setShopType] = useState<ShopType>('grocery');
   const [restaurantName, setRestaurantName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -13,6 +16,8 @@ export default function Auth() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const preset = getShopPreset(shopType);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -27,7 +32,7 @@ export default function Auth() {
       const cleanAddress = address.trim();
 
       if (!cleanName) {
-        setError('Restaurant name is required.');
+        setError('Shop name is required.');
         return;
       }
       if (!cleanPhone || cleanPhone.replace(/\D/g, '').length < 7) {
@@ -51,6 +56,7 @@ export default function Auth() {
           options: {
             data: {
               shop_name: cleanName,
+              shop_type: shopType,
               phone: cleanPhone,
               address: cleanAddress,
             },
@@ -111,7 +117,7 @@ export default function Auth() {
           <h1 className="text-2xl font-semibold text-slate-900">ShopKeeper POS</h1>
           <p className="text-sm text-slate-500 mt-1">
             {mode === 'signup'
-              ? 'Create your restaurant account to get started'
+              ? 'Create your shop account to get started'
               : 'Sign in to your shop'}
           </p>
         </div>
@@ -121,22 +127,46 @@ export default function Auth() {
           className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 shadow-sm"
         >
           {mode === 'signup' && (
-            <label className="block">
-              <span className="block text-xs font-medium text-slate-500 mb-1.5">
-                Restaurant name
-              </span>
-              <input
-                type="text"
-                required
-                value={restaurantName}
-                onChange={(e) => {
-                  setRestaurantName(e.target.value);
-                  if (error) setError(null);
-                }}
-                placeholder="e.g. Spice Garden Kitchen"
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
-              />
-            </label>
+            <>
+              <div>
+                <span className="block text-xs font-medium text-slate-500 mb-1.5">
+                  Shop type
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  {SHOP_TYPE_LIST.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setShopType(t.id)}
+                      className={`px-3 py-2 rounded-xl border text-xs font-medium text-left transition-colors ${
+                        shopType === t.id
+                          ? 'border-slate-900 bg-slate-900 text-white'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label className="block">
+                <span className="block text-xs font-medium text-slate-500 mb-1.5">
+                  {preset.nameLabel}
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={restaurantName}
+                  onChange={(e) => {
+                    setRestaurantName(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  placeholder={preset.namePlaceholder}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
+                />
+              </label>
+            </>
           )}
 
           <label className="block">

@@ -94,6 +94,8 @@ export function parseMenuText(
           name: parsed.name,
           sku: generateUniqueSku(currentCategory, usedSkus),
           category: currentCategory,
+          subCategory: '',
+          unitLabel: '',
           price: String(parsed.price),
           cost: '0',
           stock: String(defaultStock),

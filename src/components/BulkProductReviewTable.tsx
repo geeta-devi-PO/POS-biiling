@@ -132,9 +132,11 @@ export default function BulkProductReviewTable({
           <thead>
             <tr className="border-b border-slate-100 bg-slate-50 text-slate-400 uppercase tracking-wide">
               <th className="p-2.5 w-8" />
-              <th className="text-left p-2.5 font-medium min-w-[150px]">Item name</th>
+              <th className="text-left p-2.5 font-medium min-w-[140px]">Item name</th>
               <th className="text-left p-2.5 font-medium w-24">Code</th>
-              <th className="text-left p-2.5 font-medium min-w-[110px]">Category</th>
+              <th className="text-left p-2.5 font-medium min-w-[100px]">Category</th>
+              <th className="text-left p-2.5 font-medium min-w-[100px]">Sub-cat</th>
+              <th className="text-left p-2.5 font-medium w-24">Size / Qty</th>
               <th className="text-right p-2.5 font-medium w-20">Price</th>
               <th className="text-right p-2.5 font-medium w-20">Cost</th>
               <th className="text-right p-2.5 font-medium w-16">Stock</th>
@@ -182,6 +184,22 @@ export default function BulkProductReviewTable({
                     onChange={(e) => updateItem(item.id, { category: e.target.value })}
                     list="import-category-list"
                     placeholder="General"
+                    className={cellInputCls}
+                  />
+                </td>
+                <td className="p-2">
+                  <input
+                    value={item.subCategory}
+                    onChange={(e) => updateItem(item.id, { subCategory: e.target.value })}
+                    placeholder="Optional"
+                    className={cellInputCls}
+                  />
+                </td>
+                <td className="p-2">
+                  <input
+                    value={item.unitLabel}
+                    onChange={(e) => updateItem(item.id, { unitLabel: e.target.value })}
+                    placeholder="1 kg / M"
                     className={cellInputCls}
                   />
                 </td>
@@ -237,7 +255,7 @@ export default function BulkProductReviewTable({
             ))}
             {!loading && items.length === 0 && (
               <tr>
-                <td colSpan={8} className="p-8 text-center text-slate-400">
+                <td colSpan={10} className="p-8 text-center text-slate-400">
                   {emptyMessage}
                 </td>
               </tr>

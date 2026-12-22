@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Loader2, Upload, X } from 'lucide-react';
 import type { Product } from '@/lib/types';
+import { useShop } from '@/lib/shop-context';
 import {
   downloadSampleExcelTemplate,
   importProductRows,
@@ -26,6 +27,7 @@ export default function ExcelImportModal({
   onMutate,
   onClose,
 }: ExcelImportModalProps) {
+  const { shop } = useShop();
   const [fileName, setFileName] = useState<string>('');
   const [workbook, setWorkbook] = useState<ParsedWorkbook | null>(null);
   const [activeSheet, setActiveSheet] = useState<string>('');
@@ -114,7 +116,7 @@ export default function ExcelImportModal({
   async function handleImport() {
     setSaving(true);
     setError(null);
-    const err = await importProductRows(items, products, onMutate);
+    const err = await importProductRows(items, products, onMutate, shop?.id);
     setSaving(false);
     if (err) {
       setError(err);

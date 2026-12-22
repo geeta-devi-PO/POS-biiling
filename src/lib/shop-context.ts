@@ -1,8 +1,9 @@
 import { createContext, useContext } from 'react';
-import type { Shop } from '@/lib/types';
+import type { Shop, ShopType } from '@/lib/types';
 
 export interface ShopUpdateValues {
   name: string;
+  shop_type: ShopType;
   phone: string | null;
   address: string | null;
   currency_code: string;

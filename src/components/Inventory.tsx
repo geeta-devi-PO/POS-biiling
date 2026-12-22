@@ -14,8 +14,12 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { Product } from '@/lib/types';
-import { formatMoney } from '@/lib/shop-context';
-import { useShop } from '@/lib/shop-context';
+import { formatMoney, useShop } from '@/lib/shop-context';
+import { getShopPreset } from '@/lib/shop-presets';
+import {
+  insertProductsWithFallback,
+  updateProductWithFallback,
+} from '@/lib/product-extras';
 import MenuImageImportModal from '@/components/MenuImageImportModal';
 import ExcelImportModal from '@/components/ExcelImportModal';
 
@@ -30,6 +34,8 @@ interface FormState {
   name: string;
   sku: string;
   category: string;
+  subCategory: string;
+  unitLabel: string;
   price: string;
   cost: string;
   stock: string;
@@ -40,6 +46,8 @@ const EMPTY_FORM: FormState = {
   name: '',
   sku: '',
   category: '',
+  subCategory: '',
+  unitLabel: '',
   price: '',
   cost: '',
   stock: '',
@@ -48,6 +56,7 @@ const EMPTY_FORM: FormState = {
 
 export default function Inventory({ products, onMutate }: InventoryProps) {
   const { shop } = useShop();
+  const preset = getShopPreset(shop?.shop_type);
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [showMenuImport, setShowMenuImport] = useState(false);
@@ -58,8 +67,22 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
   const [error, setError] = useState<string | null>(null);
 
   const categories = useMemo(
-    () => Array.from(new Set(products.map((p) => p.category))).sort(),
-    [products]
+    () =>
+      Array.from(
+        new Set([...preset.categories, ...products.map((p) => p.category)])
+      ).sort(),
+    [preset.categories, products]
+  );
+
+  const subCategories = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...preset.subCategories,
+          ...products.map((p) => p.sub_category).filter((v): v is string => Boolean(v)),
+        ])
+      ).sort(),
+    [preset.subCategories, products]
   );
 
   const filtered = useMemo(() => {
@@ -69,7 +92,9 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
         !q ||
         p.name.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q)
+        p.category.toLowerCase().includes(q) ||
+        (p.sub_category ?? '').toLowerCase().includes(q) ||
+        (p.unit_label ?? '').toLowerCase().includes(q)
     );
   }, [products, search]);
 
@@ -93,6 +118,8 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
       name: p.name,
       sku: p.sku,
       category: p.category,
+      subCategory: p.sub_category ?? '',
+      unitLabel: p.unit_label ?? '',
       price: String(p.price),
       cost: String(p.cost),
       stock: String(p.stock),
@@ -113,6 +140,8 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
       name: form.name.trim(),
       sku: form.sku.trim(),
       category: form.category.trim() || 'General',
+      sub_category: form.subCategory.trim() || null,
+      unit_label: form.unitLabel.trim() || null,
       price: parseFloat(form.price) || 0,
       cost: parseFloat(form.cost) || 0,
       stock: Math.max(parseInt(form.stock) || 0, 0),
@@ -120,14 +149,9 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
     };
     const err = await onMutate(async () => {
       if (editing) {
-        const { error: e } = await supabase
-          .from('products')
-          .update(values)
-          .eq('id', editing.id);
-        if (e) throw e;
+        await updateProductWithFallback(editing.id, values, shop?.id);
       } else {
-        const { error: e } = await supabase.from('products').insert(values);
-        if (e) throw e;
+        await insertProductsWithFallback([values], shop?.id);
       }
     });
     setSaving(false);
@@ -218,13 +242,27 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                 return (
                   <tr key={p.id} className="hover:bg-slate-50/60 transition-colors">
                     <td className="px-5 py-3">
-                      <p className="font-medium text-slate-900">{p.name}</p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-medium text-slate-900">{p.name}</p>
+                        {p.unit_label && (
+                          <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-medium">
+                            {p.unit_label}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-slate-400">{p.sku}</p>
                     </td>
                     <td className="px-5 py-3">
-                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs">
-                        {p.category}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs">
+                          {p.category}
+                        </span>
+                        {p.sub_category && (
+                          <span className="inline-block px-2 py-0.5 rounded-full bg-slate-50 border border-slate-200 text-slate-500 text-[11px]">
+                            {p.sub_category}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-5 py-3 text-right font-medium text-slate-900">
                       {formatMoney(p.price, shop)}
@@ -323,11 +361,14 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
 
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
-          <div className="w-full max-w-md bg-white rounded-2xl shadow-xl">
+          <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl max-h-[90vh] flex flex-col overflow-hidden">
             <div className="flex items-center justify-between p-5 border-b border-slate-100">
-              <h2 className="font-semibold text-slate-900">
-                {editing ? 'Edit Product' : 'Add Product'}
-              </h2>
+              <div>
+                <h2 className="font-semibold text-slate-900">
+                  {editing ? 'Edit Product' : 'Add Product'}
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">{preset.label}</p>
+              </div>
               <button
                 onClick={() => setShowForm(false)}
                 className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
@@ -335,29 +376,40 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-5 space-y-4">
-              <Field label="Product name">
-                <input
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="e.g. Basmati Rice 5kg"
-                  className={inputCls}
-                />
-              </Field>
-              <div className="grid grid-cols-2 gap-3">
+            <div className="p-5 space-y-4 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <Field label="Product name">
+                    <input
+                      value={form.name}
+                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      placeholder={
+                        preset.id === 'garments'
+                          ? 'e.g. Cotton Polo T-Shirt'
+                          : preset.id === 'grocery'
+                            ? 'e.g. Basmati Rice'
+                            : 'e.g. Item name'
+                      }
+                      className={inputCls}
+                    />
+                  </Field>
+                </div>
                 <Field label="Product code">
                   <input
                     value={form.sku}
                     onChange={(e) => setForm({ ...form, sku: e.target.value })}
-                    placeholder="GRN-001"
+                    placeholder="SKU-001"
                     className={inputCls}
                   />
                 </Field>
-                <Field label="Category">
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field label={preset.categoryLabel}>
                   <input
                     value={form.category}
                     onChange={(e) => setForm({ ...form, category: e.target.value })}
-                    placeholder="Groceries"
+                    placeholder={preset.categoryPlaceholder}
                     list="category-list"
                     className={inputCls}
                   />
@@ -366,8 +418,90 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                       <option key={c} value={c} />
                     ))}
                   </datalist>
+                  {preset.categories.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {preset.categories.slice(0, 6).map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setForm({ ...form, category: c })}
+                          className={`px-2 py-0.5 rounded-md text-[11px] border transition-colors ${
+                            form.category === c
+                              ? 'bg-slate-900 text-white border-slate-900'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-400'
+                          }`}
+                        >
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </Field>
+
+                <Field label={preset.subCategoryLabel}>
+                  <input
+                    value={form.subCategory}
+                    onChange={(e) => setForm({ ...form, subCategory: e.target.value })}
+                    placeholder={preset.subCategoryPlaceholder}
+                    list="subcategory-list"
+                    className={inputCls}
+                  />
+                  <datalist id="subcategory-list">
+                    {subCategories.map((sc) => (
+                      <option key={sc} value={sc} />
+                    ))}
+                  </datalist>
+                  {preset.subCategories.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {preset.subCategories.slice(0, 6).map((sc) => (
+                        <button
+                          key={sc}
+                          type="button"
+                          onClick={() => setForm({ ...form, subCategory: sc })}
+                          className={`px-2 py-0.5 rounded-md text-[11px] border transition-colors ${
+                            form.subCategory === sc
+                              ? 'bg-slate-900 text-white border-slate-900'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-400'
+                          }`}
+                        >
+                          {sc}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </Field>
               </div>
+
+              <Field label={preset.unitLabel}>
+                <input
+                  value={form.unitLabel}
+                  onChange={(e) => setForm({ ...form, unitLabel: e.target.value })}
+                  placeholder={preset.unitPlaceholder}
+                  list="unit-list"
+                  className={inputCls}
+                />
+                <datalist id="unit-list">
+                  {preset.units.map((u) => (
+                    <option key={u} value={u} />
+                  ))}
+                </datalist>
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {preset.units.map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      onClick={() => setForm({ ...form, unitLabel: u })}
+                      className={`px-2.5 py-0.5 rounded-md text-[11px] border transition-colors ${
+                        form.unitLabel === u
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-400'
+                      }`}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                </div>
+              </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Selling price">
                   <input

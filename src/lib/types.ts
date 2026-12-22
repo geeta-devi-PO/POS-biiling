@@ -1,9 +1,13 @@
+export type ShopType = 'restaurant' | 'grocery' | 'garments' | 'general';
+
 export interface Product {
   id: string;
   shop_id: string | null;
   name: string;
   sku: string;
   category: string;
+  sub_category?: string | null;
+  unit_label?: string | null;
   price: number;
   cost: number;
   stock: number;
@@ -46,6 +50,7 @@ export interface Shop {
   id: string;
   owner_id: string;
   name: string;
+  shop_type?: ShopType;
   phone?: string | null;
   address?: string | null;
   currency_code: string;

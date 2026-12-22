@@ -74,7 +74,9 @@ export async function checkout(
   const items = lines.map((l) => ({
     bill_id: bill.id,
     product_id: l.product.id,
-    product_name: l.product.name,
+    product_name: l.product.unit_label
+      ? `${l.product.name} (${l.product.unit_label})`
+      : l.product.name,
     quantity: l.quantity,
     unit_price: l.product.price,
     line_total: Math.round(l.product.price * l.quantity * 100) / 100,

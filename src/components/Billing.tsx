@@ -15,6 +15,7 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
   const { shop } = useShop();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
+  const [subCategory, setSubCategory] = useState('All');
   const [cart, setCart] = useState<CartLine[]>([]);
   const [discount, setDiscount] = useState('0');
   const [customerName, setCustomerName] = useState('');
@@ -32,16 +33,31 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
     [products]
   );
 
+  const subCategories = useMemo(() => {
+    const scoped =
+      category === 'All' ? products : products.filter((p) => p.category === category);
+    const list = Array.from(
+      new Set(scoped.map((p) => p.sub_category).filter((v): v is string => Boolean(v)))
+    ).sort();
+    return list.length > 0 ? ['All', ...list] : [];
+  }, [products, category]);
+
   const filtered = useMemo(
     () =>
       products.filter((p) => {
         const matchesCategory = category === 'All' || p.category === category;
+        const matchesSubCategory =
+          subCategory === 'All' || (p.sub_category ?? '') === subCategory;
         const q = search.trim().toLowerCase();
         const matchesSearch =
-          !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
-        return matchesCategory && matchesSearch;
+          !q ||
+          p.name.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q) ||
+          (p.sub_category ?? '').toLowerCase().includes(q) ||
+          (p.unit_label ?? '').toLowerCase().includes(q);
+        return matchesCategory && matchesSubCategory && matchesSearch;
       }),
-    [products, category, search]
+    [products, category, subCategory, search]
   );
 
   const subtotal = cart.reduce((s, l) => s + l.product.price * l.quantity, 0);
@@ -228,11 +244,14 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
             />
           </div>
         </div>
-        <div className="flex gap-2 mb-4 overflow-x-auto pb-1">
+        <div className="flex gap-2 mb-3 overflow-x-auto pb-1">
           {categories.map((c) => (
             <button
               key={c}
-              onClick={() => setCategory(c)}
+              onClick={() => {
+                setCategory(c);
+                setSubCategory('All');
+              }}
               className={`px-4 py-1.5 rounded-full text-sm whitespace-nowrap transition-colors ${category === c
                   ? 'bg-slate-900 text-white'
                   : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-400'
@@ -242,6 +261,23 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
             </button>
           ))}
         </div>
+
+        {subCategories.length > 0 && (
+          <div className="flex gap-1.5 mb-4 overflow-x-auto pb-1">
+            {subCategories.map((sc) => (
+              <button
+                key={sc}
+                onClick={() => setSubCategory(sc)}
+                className={`px-3 py-1 rounded-full text-xs whitespace-nowrap transition-colors ${subCategory === sc
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-white border border-slate-200 text-slate-500 hover:border-slate-400'
+                  }`}
+              >
+                {sc}
+              </button>
+            ))}
+          </div>
+        )}
 
         {filtered.length === 0 ? (
           <div className="text-center py-16 text-slate-400">
@@ -268,17 +304,24 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
                 >
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wide">
-                      {p.category}
+                      {p.sub_category ? `${p.category} · ${p.sub_category}` : p.category}
                     </span>
                     {inCart && (
-                      <span className="w-5 h-5 rounded-full bg-emerald-500 text-white text-[11px] font-bold flex items-center justify-center">
+                      <span className="w-5 h-5 rounded-full bg-emerald-500 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
                         {inCart.quantity}
                       </span>
                     )}
                   </div>
-                  <p className="font-medium text-sm text-slate-900 leading-snug line-clamp-2">
-                    {p.name}
-                  </p>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="font-medium text-sm text-slate-900 leading-snug line-clamp-2">
+                      {p.name}
+                    </p>
+                    {p.unit_label && (
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-medium shrink-0">
+                        {p.unit_label}
+                      </span>
+                    )}
+                  </div>
                   <div className="mt-3 flex items-center justify-between">
                     <span className="font-semibold text-slate-900">
                       {formatMoney(p.price, shop)}
@@ -323,7 +366,10 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
             {cart.map((l) => (
               <div key={l.product.id} className="p-4 flex items-center gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-slate-900 truncate">{l.product.name}</p>
+                  <p className="text-sm font-medium text-slate-900 truncate">
+                    {l.product.name}
+                    {l.product.unit_label ? ` (${l.product.unit_label})` : ''}
+                  </p>
                   <p className="text-xs text-slate-400">
                     {formatMoney(l.product.price, shop)} each
                   </p>
