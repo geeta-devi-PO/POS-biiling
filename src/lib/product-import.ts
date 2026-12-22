@@ -11,9 +11,27 @@ export interface ImportProductRow {
   unitLabel: string;
   price: string;
   cost: string;
+  marginPct: string;
   stock: string;
   lowStock: string;
   alreadyExists: boolean;
+}
+
+export function calcPriceFromMargin(costStr: string, marginStr: string): string {
+  const cost = parseFloat(costStr);
+  const margin = parseFloat(marginStr);
+  if (!Number.isFinite(cost) || cost <= 0) return '';
+  const m = Number.isFinite(margin) ? margin : 0;
+  return String(Math.round(cost * (1 + m / 100) * 100) / 100);
+}
+
+export function calcMarginFromPrice(costStr: string, priceStr: string): string {
+  const cost = parseFloat(costStr);
+  const price = parseFloat(priceStr);
+  if (!Number.isFinite(cost) || cost <= 0 || !Number.isFinite(price) || price < 0) {
+    return '';
+  }
+  return String(Math.round(((price - cost) / cost) * 1000) / 10);
 }
 
 export type MutateAction = (action: () => Promise<void>) => Promise<string | null>;
@@ -62,6 +80,7 @@ export function createBlankImportRow(
     unitLabel: '',
     price: '',
     cost: '0',
+    marginPct: '',
     stock: String(Math.max(defaultStock, 0)),
     lowStock: String(Math.max(defaultLowStock, 0)),
     alreadyExists: false,
@@ -287,8 +306,9 @@ export interface ParsedWorkbook {
   parseSheet: (
     sheetName: string,
     defaultStock: number,
-    defaultLowStock: number
-  ) => ImportProductRow[];
+    defaultLowStock: number,
+    defaultMarginPct?: number
+  ) => { rows: ImportProductRow[]; detectedAsBill: boolean };
 }
 
 export async function parseExcelWorkbook(
@@ -302,21 +322,22 @@ export async function parseExcelWorkbook(
   const parseSheet = (
     sheetName: string,
     defaultStock: number,
-    defaultLowStock: number
-  ): ImportProductRow[] => {
+    defaultLowStock: number,
+    defaultMarginPct = 0
+  ): { rows: ImportProductRow[]; detectedAsBill: boolean } => {
     const sheet = workbook.Sheets[sheetName];
-    if (!sheet) return [];
+    if (!sheet) return { rows: [], detectedAsBill: false };
 
     const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
       header: 1,
       defval: '',
     });
-    if (matrix.length === 0) return [];
+    if (matrix.length === 0) return { rows: [], detectedAsBill: false };
 
     const headerRowIndex = findHeaderRowIndex(matrix);
     const headers = (matrix[headerRowIndex] ?? []).map((c) => String(c ?? '').trim());
     const dataRows = matrix.slice(headerRowIndex + 1);
-    if (dataRows.length === 0) return [];
+    if (dataRows.length === 0) return { rows: [], detectedAsBill: false };
 
     const usedCols = new Set<number>();
     let nameIdx = findColumnIndex(headers, COLUMN_ALIASES.name);
@@ -352,6 +373,15 @@ export async function parseExcelWorkbook(
     if (stockIdx !== -1) usedCols.add(stockIdx);
     const lowStockIdx = findColumnIndex(headers, COLUMN_ALIASES.lowStock, usedCols);
 
+    // Treat single-rate supplier invoices/bills as Cost Price when no dedicated Cost column exists
+    const hasInvoiceHeaderCols = headers.some((h) =>
+      /^(hsn|sac|taxable|cgst|sgst|igst|gst|disc)/i.test(normalizeHeader(h))
+    );
+    const priceHeaderNorm = priceIdx !== -1 ? normalizeHeader(headers[priceIdx] ?? '') : '';
+    const detectedAsBill =
+      costIdx === -1 &&
+      (headerRowIndex > 0 || hasInvoiceHeaderCols || priceHeaderNorm.includes('rate'));
+
     const usedSkus = new Set(existingProducts.map((p) => p.sku.trim().toUpperCase()));
     const existingNames = new Set(existingProducts.map((p) => p.name.trim().toLowerCase()));
 
@@ -363,9 +393,9 @@ export async function parseExcelWorkbook(
       if (!name) continue;
       if (SUMMARY_OR_HEADER_RE.test(name)) continue;
 
-      const parsedPrice = priceIdx !== -1 ? parseNumericCell(record[priceIdx]) : null;
+      const parsedRate = priceIdx !== -1 ? parseNumericCell(record[priceIdx]) : null;
       // Skip totals/summary rows in invoices that lack a unit price when a price column exists
-      if (priceIdx !== -1 && (parsedPrice === null || parsedPrice < 0)) continue;
+      if (priceIdx !== -1 && (parsedRate === null || parsedRate < 0)) continue;
 
       const inferred = inferItemMetadata(name);
       const category =
@@ -391,6 +421,20 @@ export async function parseExcelWorkbook(
       const parsedStock = stockIdx !== -1 ? parseNumericCell(record[stockIdx]) : null;
       const parsedLowStock = lowStockIdx !== -1 ? parseNumericCell(record[lowStockIdx]) : null;
 
+      let costStr = '0';
+      let priceStr = '0';
+      let marginStr = '';
+
+      if (detectedAsBill) {
+        costStr = parsedRate !== null && parsedRate >= 0 ? String(parsedRate) : '0';
+        marginStr = String(defaultMarginPct);
+        priceStr = calcPriceFromMargin(costStr, marginStr) || costStr;
+      } else {
+        priceStr = parsedRate !== null && parsedRate >= 0 ? String(parsedRate) : '0';
+        costStr = parsedCost !== null && parsedCost >= 0 ? String(parsedCost) : '0';
+        marginStr = calcMarginFromPrice(costStr, priceStr);
+      }
+
       const alreadyExists = existingNames.has(name.toLowerCase());
 
       rows.push({
@@ -401,8 +445,9 @@ export async function parseExcelWorkbook(
         category,
         subCategory,
         unitLabel,
-        price: parsedPrice !== null && parsedPrice >= 0 ? String(parsedPrice) : '0',
-        cost: parsedCost !== null && parsedCost >= 0 ? String(parsedCost) : '0',
+        price: priceStr,
+        cost: costStr,
+        marginPct: marginStr,
         stock:
           parsedStock !== null && parsedStock >= 0
             ? String(Math.round(parsedStock))
@@ -415,7 +460,7 @@ export async function parseExcelWorkbook(
       });
     }
 
-    return rows;
+    return { rows, detectedAsBill };
   };
 
   return {

@@ -1,5 +1,6 @@
 import type { Product } from '@/lib/types';
 import {
+  calcPriceFromMargin,
   generateUniqueSku,
   inferItemMetadata,
   SUMMARY_OR_HEADER_RE,
@@ -50,6 +51,7 @@ interface ParsedLineData {
   name: string;
   price: number;
   stock?: number;
+  isInvoiceRow?: boolean;
 }
 
 function tryParseInvoiceRow(trimmed: string): ParsedLineData | null {
@@ -98,7 +100,7 @@ function tryParseInvoiceRow(trimmed: string): ParsedLineData | null {
     ) {
       const approx = first * second;
       if (lastNum === 0 || (lastNum >= approx * 0.4 && lastNum <= approx * 2.5)) {
-        return { name: rawName, price: second, stock: first };
+        return { name: rawName, price: second, stock: first, isInvoiceRow: true };
       }
     }
     // Pattern B: Rate, Qty (int), [...Total]
@@ -111,7 +113,7 @@ function tryParseInvoiceRow(trimmed: string): ParsedLineData | null {
     ) {
       const approx = first * second;
       if (lastNum === 0 || (lastNum >= approx * 0.4 && lastNum <= approx * 2.5)) {
-        return { name: rawName, price: first, stock: second };
+        return { name: rawName, price: first, stock: second, isInvoiceRow: true };
       }
     }
   }
@@ -120,17 +122,17 @@ function tryParseInvoiceRow(trimmed: string): ParsedLineData | null {
   if (nums.length === 2) {
     const [a, b] = nums;
     if (Number.isInteger(a) && a >= 1 && a <= 100 && b > a && b % a === 0) {
-      return { name: rawName, price: b / a, stock: a };
+      return { name: rawName, price: b / a, stock: a, isInvoiceRow: true };
     }
     if (a > 0 && a <= 99999) {
-      return { name: rawName, price: a };
+      return { name: rawName, price: a, isInvoiceRow: true };
     }
   }
 
   // Fallback: pick first positive reasonable rate
   const fallbackRate = nums.find((n) => n > 0 && n <= 99999);
   if (fallbackRate) {
-    return { name: rawName, price: fallbackRate };
+    return { name: rawName, price: fallbackRate, isInvoiceRow: true };
   }
   return null;
 }
@@ -180,10 +182,13 @@ export function parseMenuText(
   rawText: string,
   existingProducts: Product[],
   defaultStock = 50,
-  defaultLowStock = 5
+  defaultLowStock = 5,
+  defaultMarginPct = 0
 ): ParsedMenuItem[] {
   const usedSkus = new Set(existingProducts.map((p) => p.sku.toUpperCase()));
   const existingNames = new Set(existingProducts.map((p) => p.name.trim().toLowerCase()));
+  const hasInvoiceDocHints =
+    /\b(tax\s*invoice|invoice\s*no|hsn|cgst|sgst|igst|taxable)\b/i.test(rawText);
 
   const lines = rawText
     .split(/\r?\n/)
@@ -210,6 +215,12 @@ export function parseMenuText(
             ? currentCategory
             : inferred.category || 'General';
         const alreadyExists = existingNames.has(parsed.name.toLowerCase());
+        const treatAsCost = Boolean(parsed.isInvoiceRow || hasInvoiceDocHints);
+        const costStr = treatAsCost ? String(parsed.price) : '0';
+        const marginStr = treatAsCost ? String(defaultMarginPct) : '';
+        const priceStr = treatAsCost
+          ? calcPriceFromMargin(costStr, marginStr) || costStr
+          : String(parsed.price);
         items.push({
           id: `${items.length}-${Math.random().toString(36).slice(2, 8)}`,
           selected: !alreadyExists,
@@ -218,8 +229,9 @@ export function parseMenuText(
           category,
           subCategory: inferred.subCategory,
           unitLabel: inferred.unitLabel,
-          price: String(parsed.price),
-          cost: '0',
+          price: priceStr,
+          cost: costStr,
+          marginPct: marginStr,
           stock: String(parsed.stock ?? defaultStock),
           lowStock: String(defaultLowStock),
           alreadyExists,

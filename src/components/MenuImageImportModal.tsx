@@ -41,6 +41,7 @@ export default function MenuImageImportModal({
   const [items, setItems] = useState<ParsedMenuItem[]>([]);
   const [defaultStock, setDefaultStock] = useState('50');
   const [defaultLowStock, setDefaultLowStock] = useState('5');
+  const [defaultMargin, setDefaultMargin] = useState('20');
   const [dragging, setDragging] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +86,8 @@ export default function MenuImageImportModal({
       setRawText(text);
       const stockNum = Math.max(parseInt(defaultStock) || 0, 0);
       const lowNum = Math.max(parseInt(defaultLowStock) || 0, 0);
-      const parsed = parseMenuText(text, products, stockNum, lowNum);
+      const marginNum = parseFloat(defaultMargin) || 0;
+      const parsed = parseMenuText(text, products, stockNum, lowNum, marginNum);
       setItems(parsed);
       if (parsed.length === 0) {
         setShowRawText(true);
@@ -122,7 +124,8 @@ export default function MenuImageImportModal({
     setError(null);
     const stockNum = Math.max(parseInt(defaultStock) || 0, 0);
     const lowNum = Math.max(parseInt(defaultLowStock) || 0, 0);
-    const parsed = parseMenuText(rawText, products, stockNum, lowNum);
+    const marginNum = parseFloat(defaultMargin) || 0;
+    const parsed = parseMenuText(rawText, products, stockNum, lowNum, marginNum);
     setItems(parsed);
     if (parsed.length === 0) {
       setError('No "Item Name  Price" lines found in the text.');
@@ -282,6 +285,8 @@ export default function MenuImageImportModal({
               setDefaultStock={setDefaultStock}
               defaultLowStock={defaultLowStock}
               setDefaultLowStock={setDefaultLowStock}
+              defaultMargin={defaultMargin}
+              setDefaultMargin={setDefaultMargin}
               loading={scanning}
               emptyMessage='No items listed yet. Edit extracted text on the left or click "Add row".'
             />

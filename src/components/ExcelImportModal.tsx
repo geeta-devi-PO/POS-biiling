@@ -34,6 +34,7 @@ export default function ExcelImportModal({
   const [items, setItems] = useState<ImportProductRow[]>([]);
   const [defaultStock, setDefaultStock] = useState('50');
   const [defaultLowStock, setDefaultLowStock] = useState('5');
+  const [defaultMargin, setDefaultMargin] = useState('20');
   const [loading, setLoading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -65,7 +66,8 @@ export default function ExcelImportModal({
       const firstSheet = parsedWb.sheetNames[0];
       const stockNum = Math.max(parseInt(defaultStock) || 0, 0);
       const lowNum = Math.max(parseInt(defaultLowStock) || 0, 0);
-      const rows = parsedWb.parseSheet(firstSheet, stockNum, lowNum);
+      const marginNum = parseFloat(defaultMargin) || 0;
+      const { rows } = parsedWb.parseSheet(firstSheet, stockNum, lowNum, marginNum);
       setWorkbook(parsedWb);
       setActiveSheet(firstSheet);
       setItems(rows);
@@ -93,7 +95,8 @@ export default function ExcelImportModal({
     setError(null);
     const stockNum = Math.max(parseInt(defaultStock) || 0, 0);
     const lowNum = Math.max(parseInt(defaultLowStock) || 0, 0);
-    const rows = workbook.parseSheet(sheetName, stockNum, lowNum);
+    const marginNum = parseFloat(defaultMargin) || 0;
+    const { rows } = workbook.parseSheet(sheetName, stockNum, lowNum, marginNum);
     setItems(rows);
     if (rows.length === 0) {
       setError('No product rows found in this sheet.');
@@ -247,6 +250,8 @@ export default function ExcelImportModal({
               setDefaultStock={setDefaultStock}
               defaultLowStock={defaultLowStock}
               setDefaultLowStock={setDefaultLowStock}
+              defaultMargin={defaultMargin}
+              setDefaultMargin={setDefaultMargin}
               emptyMessage='No rows found in this sheet. Click "Add row" or choose another file.'
             />
           </div>
