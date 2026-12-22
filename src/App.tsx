@@ -372,7 +372,7 @@ export default function App() {
 
   return (
     <ShopContext.Provider value={shopContext}>
-      <div className="min-h-screen bg-slate-50">
+      <div className="min-h-screen bg-slate-50 flex flex-col">
         <header className="bg-white border-b border-slate-200 sticky top-0 z-40">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-4">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -413,7 +413,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 md:pb-6">
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6">
           {tab === 'dashboard' && <Dashboard products={products} bills={bills} />}
           {tab === 'billing' && (
             <Billing products={products} onSaleComplete={refresh} />
@@ -423,6 +423,13 @@ export default function App() {
           {tab === 'reports' && <DailyReport />}
           {tab === 'settings' && <Settings />}
         </main>
+
+        <footer className="border-t border-slate-200 bg-white/70 pb-20 md:pb-4 pt-4">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-1 text-xs text-slate-400">
+            <span>{shop?.name ?? 'My Shop'}</span>
+            <span>&copy; 2026 BB.com &mdash; All rights reserved by BB.com since 2026.</span>
+          </div>
+        </footer>
 
         <nav className="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-40 flex">
           {TABS.map((t) => (
