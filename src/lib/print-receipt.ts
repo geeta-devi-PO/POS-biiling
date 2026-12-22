@@ -65,9 +65,11 @@ export function printReceipt({ bill, items, shop }: PrintOptions) {
 </head>
 <body>
   <h1>${escapeHtml(shop?.name ?? 'My Shop')}</h1>
-  <p class="thanks">Billing &amp; Inventory</p>
+  ${shop?.address ? `<p class="reg">${escapeHtml(shop.address)}</p>` : ''}
+  ${shop?.phone ? `<p class="reg">Ph: ${escapeHtml(shop.phone)}</p>` : ''}
   ${shop?.gst_number ? `<p class="reg">GSTIN: ${escapeHtml(shop.gst_number)}</p>` : ''}
   ${shop?.fssai_number ? `<p class="reg">FSSAI: ${escapeHtml(shop.fssai_number)}</p>` : ''}
+  <p class="thanks">Billing &amp; Inventory</p>
   <div class="meta">
     <div class="row"><span>Bill</span><span>${escapeHtml(bill.bill_number)}</span></div>
     <div class="row"><span>Date</span><span>${new Date(bill.created_at).toLocaleString('en-IN')}</span></div>

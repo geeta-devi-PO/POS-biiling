@@ -13,6 +13,8 @@ const CURRENCY_PRESETS: { code: string; symbol: string; label: string }[] = [
 export default function Settings() {
   const { shop, updateShop } = useShop();
   const [name, setName] = useState(shop?.name ?? '');
+  const [phone, setPhone] = useState(shop?.phone ?? '');
+  const [address, setAddress] = useState(shop?.address ?? '');
   const [currencyCode, setCurrencyCode] = useState(shop?.currency_code ?? 'INR');
   const [currencySymbol, setCurrencySymbol] = useState(shop?.currency_symbol ?? '₹');
   const [taxRate, setTaxRate] = useState(String(shop?.tax_rate ?? 5));
@@ -25,6 +27,8 @@ export default function Settings() {
   useEffect(() => {
     if (!shop) return;
     setName(shop.name);
+    setPhone(shop.phone ?? '');
+    setAddress(shop.address ?? '');
     setCurrencyCode(shop.currency_code);
     setCurrencySymbol(shop.currency_symbol);
     setTaxRate(String(shop.tax_rate));
@@ -55,6 +59,8 @@ export default function Settings() {
     const cleanFssai = fssaiNumber.trim();
     const err = await updateShop({
       name: name.trim(),
+      phone: phone.trim() || null,
+      address: address.trim() || null,
       currency_code: currencyCode,
       currency_symbol: currencySymbol.trim() || '₹',
       tax_rate: rate,
@@ -77,11 +83,34 @@ export default function Settings() {
         </div>
 
         <label className="block">
-          <span className="block text-xs font-medium text-slate-500 mb-1.5">Shop name</span>
+          <span className="block text-xs font-medium text-slate-500 mb-1.5">Shop / Restaurant name</span>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
+          />
+        </label>
+
+        <label className="block">
+          <span className="block text-xs font-medium text-slate-500 mb-1.5">Mobile number</span>
+          <input
+            type="tel"
+            inputMode="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="e.g. +91 98765 43210"
+            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
+          />
+        </label>
+
+        <label className="block">
+          <span className="block text-xs font-medium text-slate-500 mb-1.5">Address</span>
+          <textarea
+            rows={2}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="Shop no., street, area, city"
+            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
           />
         </label>
 

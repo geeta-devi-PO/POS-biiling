@@ -46,6 +46,8 @@ export interface Shop {
   id: string;
   owner_id: string;
   name: string;
+  phone?: string | null;
+  address?: string | null;
   currency_code: string;
   currency_symbol: string;
   tax_rate: number;

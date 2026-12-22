@@ -3,6 +3,8 @@ import type { Shop } from '@/lib/types';
 
 export interface ShopUpdateValues {
   name: string;
+  phone: string | null;
+  address: string | null;
   currency_code: string;
   currency_symbol: string;
   tax_rate: number;
