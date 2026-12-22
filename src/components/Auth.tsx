@@ -2,33 +2,57 @@ import { useState } from 'react';
 import { Store } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
-export default function Auth({ onError }: { onError: (msg: string) => void }) {
+export default function Auth() {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
     setBusy(true);
+    setError(null);
+    setNotice(null);
+    const trimmedEmail = email.trim();
     try {
       if (mode === 'signup') {
-        const { error } = await supabase.auth.signUp({ email, password });
-        if (error) throw error;
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: trimmedEmail,
+          password,
+        });
+        if (signUpError) throw signUpError;
+        if (data.user && data.user.identities && data.user.identities.length === 0) {
+          setError('An account with this email already exists. Try signing in instead.');
+        } else if (!data.session) {
+          setNotice(
+            'Account created! Please check your email to confirm your account before signing in.'
+          );
+        }
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email: trimmedEmail,
+          password,
+        });
+        if (signInError) throw signInError;
       }
     } catch (err) {
-      onError(
-        err instanceof Error
+      const msg =
+        err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
           ? err.message
-          : 'Could not sign you in. Please check your details and try again.'
-      );
+          : 'Could not sign you in. Please check your details and try again.';
+      setError(msg);
     } finally {
       setBusy(false);
     }
+  }
+
+  function toggleMode() {
+    setMode((prev) => (prev === 'signup' ? 'signin' : 'signup'));
+    setError(null);
+    setNotice(null);
   }
 
   return (
@@ -56,7 +80,10 @@ export default function Auth({ onError }: { onError: (msg: string) => void }) {
               type="email"
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (error) setError(null);
+              }}
               placeholder="you@example.com"
               className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
             />
@@ -68,11 +95,32 @@ export default function Auth({ onError }: { onError: (msg: string) => void }) {
               required
               minLength={6}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (error) setError(null);
+              }}
               placeholder="At least 6 characters"
               className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
             />
           </label>
+
+          {error && (
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs"
+            >
+              {error}
+            </div>
+          )}
+
+          {notice && (
+            <div
+              role="status"
+              className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs"
+            >
+              {notice}
+            </div>
+          )}
 
           <button
             type="submit"
@@ -90,7 +138,7 @@ export default function Auth({ onError }: { onError: (msg: string) => void }) {
             {mode === 'signup' ? 'Already have an account?' : 'New here?'}{' '}
             <button
               type="button"
-              onClick={() => setMode(mode === 'signup' ? 'signin' : 'signup')}
+              onClick={toggleMode}
               className="font-medium text-slate-900 hover:underline"
             >
               {mode === 'signup' ? 'Sign in' : 'Create an account'}

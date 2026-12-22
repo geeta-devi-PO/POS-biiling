@@ -234,7 +234,7 @@ export default function App() {
   }
 
   if (!session) {
-    return <Auth onError={setError} />;
+    return <Auth />;
   }
 
   const shopContext: ShopContextValue = { shop, loading: shopLoading, refreshShop, updateShop, signOut };
