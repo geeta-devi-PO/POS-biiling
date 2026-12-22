@@ -242,13 +242,12 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                           <ArrowDown className="w-3 h-3" />
                         </button>
                         <span
-                          className={`w-12 text-center font-medium ${
-                            p.stock === 0
+                          className={`w-12 text-center font-medium ${p.stock === 0
                               ? 'text-red-500'
                               : low
                                 ? 'text-amber-600'
                                 : 'text-slate-900'
-                          }`}
+                            }`}
                         >
                           {p.stock}
                         </span>
@@ -282,7 +281,38 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-5 py-12 text-center text-slate-400">
-                    No products found.
+                    {products.length === 0 ? (
+                      <div className="space-y-3">
+                        <p className="text-sm font-medium text-slate-700">
+                          Your inventory is empty
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          Add products manually, import from Excel/CSV, or upload a menu photo.
+                        </p>
+                        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                          <button
+                            onClick={() => setShowExcelImport(true)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50"
+                          >
+                            <FileSpreadsheet className="w-3.5 h-3.5" /> Import Excel
+                          </button>
+                          <button
+                            onClick={() => setShowMenuImport(true)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50"
+                          >
+                            <ImagePlus className="w-3.5 h-3.5" /> Import from Menu
+                          </button>
+                          <button
+                            onClick={openCreate}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-medium hover:bg-slate-800"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> Add Product
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      'No products found.'
+                    )}
                   </td>
                 </tr>
               )}

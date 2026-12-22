@@ -233,11 +233,10 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
             <button
               key={c}
               onClick={() => setCategory(c)}
-              className={`px-4 py-1.5 rounded-full text-sm whitespace-nowrap transition-colors ${
-                category === c
+              className={`px-4 py-1.5 rounded-full text-sm whitespace-nowrap transition-colors ${category === c
                   ? 'bg-slate-900 text-white'
                   : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-400'
-              }`}
+                }`}
             >
               {c}
             </button>
@@ -246,7 +245,11 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
 
         {filtered.length === 0 ? (
           <div className="text-center py-16 text-slate-400">
-            <p>No products match your search.</p>
+            <p>
+              {products.length === 0
+                ? 'No products in your inventory yet. Add products in the Inventory tab to start billing.'
+                : 'No products match your search.'}
+            </p>
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
@@ -258,11 +261,10 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
                   key={p.id}
                   onClick={() => addToCart(p)}
                   disabled={out}
-                  className={`text-left p-4 rounded-2xl border bg-white transition-all ${
-                    out
+                  className={`text-left p-4 rounded-2xl border bg-white transition-all ${out
                       ? 'border-slate-200 opacity-50 cursor-not-allowed'
                       : 'border-slate-200 hover:border-slate-900 hover:shadow-md active:scale-[0.98]'
-                  } ${inCart ? 'ring-2 ring-emerald-500 border-transparent' : ''}`}
+                    } ${inCart ? 'ring-2 ring-emerald-500 border-transparent' : ''}`}
                 >
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wide">
@@ -282,13 +284,12 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
                       {formatMoney(p.price, shop)}
                     </span>
                     <span
-                      className={`text-xs ${
-                        out
+                      className={`text-xs ${out
                           ? 'text-red-500 font-medium'
                           : p.stock <= p.low_stock_threshold
                             ? 'text-amber-600 font-medium'
                             : 'text-slate-400'
-                      }`}
+                        }`}
                     >
                       {out ? 'Out of stock' : `${p.stock} left`}
                     </span>
