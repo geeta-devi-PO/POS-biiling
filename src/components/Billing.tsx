@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Check, Minus, Plus, Search, ShoppingCart, Trash2, X } from 'lucide-react';
+import { Check, Minus, Plus, Printer, Search, ShoppingCart, Trash2, X } from 'lucide-react';
 import type { Bill, CartLine, Product } from '@/lib/types';
 import { useShop } from '@/lib/shop-context';
 import { formatMoney } from '@/lib/shop-context';
+import { printReceipt } from '@/lib/print-receipt';
 import { checkout, type CheckoutPayload } from '@/lib/db';
-import BillActions from '@/components/BillActions';
 
 interface BillingProps {
   products: Product[];
@@ -188,20 +188,22 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
               <span>{formatMoney(receipt.total, shop)}</span>
             </div>
           </div>
-          <div className="p-6 pt-0 space-y-2.5">
-            <BillActions
-              bill={receipt}
-              items={receipt.bill_items ?? []}
-              shop={shop}
-              printButtonClassName="bg-emerald-600 text-white hover:bg-emerald-700"
-              onPhoneSaved={(phone) => {
-                setReceipt((prev) => (prev ? { ...prev, customer_phone: phone } : prev));
-                onSaleComplete();
-              }}
-            />
+          <div className="p-6 pt-0 flex gap-3">
+            <button
+              onClick={() =>
+                printReceipt({
+                  bill: receipt,
+                  items: receipt.bill_items ?? [],
+                  shop,
+                })
+              }
+              className="flex-1 py-3 rounded-xl bg-emerald-600 text-white font-medium hover:bg-emerald-700 transition-colors inline-flex items-center justify-center gap-2"
+            >
+              <Printer className="w-4 h-4" /> Print Bill
+            </button>
             <button
               onClick={() => setReceipt(null)}
-              className="w-full py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors"
+              className="flex-1 py-3 rounded-xl bg-slate-900 text-white font-medium hover:bg-slate-800 transition-colors"
             >
               New Sale
             </button>
