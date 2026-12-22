@@ -143,8 +143,8 @@ const COLUMN_ALIASES = {
   lowStock: ['lowstockthreshold', 'lowstockalert', 'lowstock', 'minstock', 'reorderlevel', 'alert'],
 } as const;
 
-const SUMMARY_OR_HEADER_RE =
-  /^(totals?|grand\s*total|sub\s*total|gross\s*subtotal|taxable\s*value|net\s*amount|round\s*off|cgst|sgst|igst|gst|discount|amount\s*in\s*words|terms|authorized\s*signatory|for\s+.+|tax\s*invoice|invoice\s*no\.?|date|place\s*of\s*supply|customer\s*name|mobile|payment\s*mode)$/i;
+export const SUMMARY_OR_HEADER_RE =
+  /^(totals?|grand\s*total|sub\s*total|gross\s*subtotal|taxable\s*value|net\s*amount|round\s*off|cgst|sgst|igst|utgst|gst|discount|disc|amount\s*in\s*words|terms|authorized\s*signatory|for\s+.+|tax\s*invoice|invoice\s*no\.?|bill\s*no\.?|date|place\s*of\s*supply|customer\s*name|mobile|payment\s*mode|bill\s*to|ship\s*to|particulars|description|s\.?no\.?|sl\.?no\.?)$/i;
 
 const SUBCATEGORY_KEYWORDS: [RegExp, string][] = [
   [/\bt[-\s]?shirt\b/i, 'T-Shirt'],
@@ -244,7 +244,7 @@ function findHeaderRowIndex(matrix: unknown[][]): number {
   return bestIdx;
 }
 
-function inferItemMetadata(name: string): {
+export function inferItemMetadata(name: string): {
   category: string;
   subCategory: string;
   unitLabel: string;

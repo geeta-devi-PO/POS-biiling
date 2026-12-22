@@ -212,7 +212,7 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
             onClick={() => setShowMenuImport(true)}
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors"
           >
-            <ImagePlus className="w-4 h-4" /> Import from Menu
+            <ImagePlus className="w-4 h-4" /> Import Menu / Bill
           </button>
           <button
             onClick={openCreate}
@@ -338,7 +338,7 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                             onClick={() => setShowMenuImport(true)}
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50"
                           >
-                            <ImagePlus className="w-3.5 h-3.5" /> Import from Menu
+                            <ImagePlus className="w-3.5 h-3.5" /> Import Menu / Bill
                           </button>
                           <button
                             onClick={openCreate}

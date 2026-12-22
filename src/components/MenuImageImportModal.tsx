@@ -146,9 +146,9 @@ export default function MenuImageImportModal({
       <div className="w-full max-w-5xl max-h-[92vh] bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
           <div>
-            <h2 className="font-semibold text-slate-900">Import Inventory from Menu Image</h2>
+            <h2 className="font-semibold text-slate-900">Import Inventory from Menu or Bill Image</h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Upload a photo of your menu to extract dishes, categories, and prices.
+              Upload a photo of a menu or supplier bill to extract items, prices, quantities, and sizes while skipping invoice headers and tax totals.
             </p>
           </div>
           <button
@@ -187,7 +187,7 @@ export default function MenuImageImportModal({
                 <ImagePlus className="w-7 h-7" />
               </div>
               <p className="font-medium text-slate-900">
-                Drop your menu photo here, or click to browse
+                Drop your menu or bill photo here, or click to browse
               </p>
               <p className="text-xs text-slate-400 mt-1.5">
                 Supports JPG, PNG, and WebP. Clear, straight-on photos give the best results.
@@ -196,7 +196,7 @@ export default function MenuImageImportModal({
                 type="button"
                 className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
               >
-                <Upload className="w-4 h-4" /> Choose Menu Image
+                <Upload className="w-4 h-4" /> Choose Image
               </button>
             </div>
           </div>
