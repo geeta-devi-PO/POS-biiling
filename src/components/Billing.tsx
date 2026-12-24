@@ -335,13 +335,13 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
   if (receipt) {
     return (
       <div className="flex justify-center py-8">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-          <div className="bg-emerald-600 p-6 text-center text-white">
-            <div className="mx-auto w-14 h-14 rounded-full bg-white/20 flex items-center justify-center mb-3">
+        <div className="w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
+          <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 p-6 text-center text-white">
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-emerald-500 text-slate-950 flex items-center justify-center mb-3 shadow-lg shadow-emerald-500/20">
               <Check className="w-8 h-8" strokeWidth={3} />
             </div>
             <h2 className="text-xl font-semibold">Sale Complete</h2>
-            <p className="text-emerald-100 text-sm mt-1">{receipt.bill_number}</p>
+            <p className="text-emerald-300 text-sm mt-1">{receipt.bill_number}</p>
           </div>
           <div className="p-6 space-y-1 text-sm">
             {(shop?.gst_number || shop?.fssai_number) && (

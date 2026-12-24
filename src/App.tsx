@@ -15,7 +15,7 @@ import {
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type { Bill, Product, Shop, ShopType } from '@/lib/types';
 import { ShopContext, type ShopContextValue, type ShopUpdateValues } from '@/lib/shop-context';
-import { normalizeShopType } from '@/lib/shop-presets';
+import { normalizeShopType, getShopPreset } from '@/lib/shop-presets';
 import { mergeProductExtras } from '@/lib/product-extras';
 import Auth from '@/components/Auth';
 import AdminAuth from '@/components/AdminAuth';
@@ -428,10 +428,12 @@ export default function App() {
 
   if (session === null || (session && shopLoading)) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="flex items-center gap-3 text-slate-400">
-          <Store className="w-6 h-6 animate-pulse" />
-          <span>Loading your shop...</span>
+      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 flex items-center justify-center">
+        <div className="flex items-center gap-3 text-slate-300">
+          <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center">
+            <Store className="w-5 h-5 text-emerald-300 animate-pulse" />
+          </div>
+          <span className="text-sm font-medium">Loading your workspace...</span>
         </div>
       </div>
     );
@@ -444,9 +446,9 @@ export default function App() {
   if (shop?.status === 'hold' || shop?.status === 'revoked') {
     const isRevoked = shop.status === 'revoked';
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-4">
+      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 flex flex-col justify-between p-4">
         <div className="flex-1 flex items-center justify-center">
-          <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-6 text-center space-y-4 shadow-sm">
+          <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-6 text-center space-y-4 shadow-2xl">
             <div
               className={`mx-auto w-12 h-12 rounded-2xl flex items-center justify-center ${
                 isRevoked ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-600'
@@ -504,10 +506,12 @@ export default function App() {
   if (loading) {
     return (
       <ShopContext.Provider value={shopContext}>
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-          <div className="flex items-center gap-3 text-slate-400">
-            <Store className="w-6 h-6 animate-pulse" />
-            <span>Loading your shop...</span>
+        <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 flex items-center justify-center">
+          <div className="flex items-center gap-3 text-slate-300">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center">
+              <Store className="w-5 h-5 text-emerald-300 animate-pulse" />
+            </div>
+            <span className="text-sm font-medium">Loading your workspace...</span>
           </div>
         </div>
       </ShopContext.Provider>
@@ -517,8 +521,8 @@ export default function App() {
   if (error && products.length === 0) {
     return (
       <ShopContext.Provider value={shopContext}>
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-          <div className="max-w-md bg-white rounded-2xl border border-slate-200 p-6 text-center">
+        <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 flex items-center justify-center p-4">
+          <div className="max-w-md bg-white rounded-2xl border border-slate-200 p-6 text-center shadow-2xl">
             <p className="font-semibold text-slate-900 mb-1">
               Couldn't load your shop data
             </p>
@@ -529,21 +533,23 @@ export default function App() {
     );
   }
 
+  const shopPreset = getShopPreset(shop?.shop_type);
+
   return (
     <ShopContext.Provider value={shopContext}>
       <div className="min-h-screen bg-slate-50 flex flex-col">
-        <header className="bg-white border-b border-slate-200 sticky top-0 z-40">
+        <header className="bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 text-white border-b border-white/10 sticky top-0 z-40">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-4">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-slate-900 flex items-center justify-center shrink-0">
-                <Store className="w-5 h-5 text-white" />
+              <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center shrink-0 shadow-lg shadow-emerald-500/20">
+                <Store className="w-5 h-5 text-slate-950" />
               </div>
               <div className="min-w-0">
-                <h1 className="font-semibold text-slate-900 leading-tight truncate">
+                <h1 className="font-semibold text-white leading-tight truncate">
                   {shop?.name ?? 'My Shop'}
                 </h1>
-                <p className="text-[11px] text-slate-400 leading-tight">
-                  Billing & Inventory
+                <p className="text-[11px] text-emerald-300/90 leading-tight truncate">
+                  Business Buddy &middot; {shopPreset.label}
                 </p>
               </div>
             </div>
@@ -552,23 +558,31 @@ export default function App() {
                 <button
                   key={t.id}
                   onClick={() => setTab(t.id)}
-                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${tab === t.id
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
-                    }`}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium transition-colors ${
+                    tab === t.id
+                      ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                      : 'text-slate-300 hover:text-white hover:bg-white/10'
+                  }`}
                 >
                   {t.icon}
                   {t.label}
                 </button>
               ))}
             </nav>
-            <button
-              onClick={signOut}
-              title="Sign out"
-              className="ml-auto p-2.5 rounded-xl text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-            >
-              <LogOut className="w-5 h-5" />
-            </button>
+            <div className="ml-auto flex items-center gap-2">
+              {shop && (
+                <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-lg bg-white/10 border border-white/10 text-xs font-medium text-emerald-300">
+                  {shop.currency_symbol} {shop.currency_code}
+                </span>
+              )}
+              <button
+                onClick={signOut}
+                title="Sign out"
+                className="p-2.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+              >
+                <LogOut className="w-5 h-5" />
+              </button>
+            </div>
           </div>
         </header>
 
@@ -583,20 +597,26 @@ export default function App() {
           {tab === 'settings' && <Settings />}
         </main>
 
-        <footer className="border-t border-slate-200 bg-white/70 pb-20 md:pb-4 pt-4">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-1 text-xs text-slate-400">
-            <span>{shop?.name ?? 'My Shop'}</span>
+        <footer className="bg-slate-950 text-slate-400 border-t border-white/10 pb-20 md:pb-5 pt-5">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-slate-300">
+              <Store className="w-4 h-4 text-emerald-400" />
+              <span className="font-medium">Business Buddy</span>
+              <span className="text-slate-600">&middot;</span>
+              <span>{shop?.name ?? 'My Shop'}</span>
+            </div>
             <span>&copy; 2026 BB.com &mdash; All rights reserved by BB.com since 2026.</span>
           </div>
         </footer>
 
-        <nav className="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-40 flex">
+        <nav className="md:hidden fixed bottom-0 inset-x-0 bg-slate-950/95 backdrop-blur-md border-t border-white/10 z-40 flex">
           {TABS.map((t) => (
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`flex-1 flex flex-col items-center gap-0.5 py-2.5 text-[11px] transition-colors ${tab === t.id ? 'text-slate-900' : 'text-slate-400'
-                }`}
+              className={`flex-1 flex flex-col items-center gap-0.5 py-2.5 text-[11px] transition-colors ${
+                tab === t.id ? 'text-emerald-400 font-medium' : 'text-slate-400'
+              }`}
             >
               {t.icon}
               {t.label}

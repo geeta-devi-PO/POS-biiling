@@ -68,14 +68,14 @@ export default function Dashboard({ products, bills }: DashboardProps) {
           value={formatMoney(stats.todayTotal, shop)}
           sub={`${stats.todayCount} bills`}
           icon={<DollarSign className="w-5 h-5" />}
-          tone="emerald"
+          tone="hero"
         />
         <StatCard
           label="All-time revenue"
           value={formatMoney(stats.revenue, shop)}
           sub={`${stats.billCount} bills`}
           icon={<TrendingUp className="w-5 h-5" />}
-          tone="slate"
+          tone="emerald"
         />
         <StatCard
           label="Products"
@@ -93,7 +93,7 @@ export default function Dashboard({ products, bills }: DashboardProps) {
         />
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200 p-5">
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
         <h2 className="font-semibold text-slate-900 mb-4">Last 14 days</h2>
         <div className="flex items-end gap-1.5 h-32">
           {last14.map((d, i) => (
@@ -197,15 +197,29 @@ function StatCard({
   value: string;
   sub: string;
   icon: React.ReactNode;
-  tone: 'slate' | 'emerald' | 'amber';
+  tone: 'hero' | 'slate' | 'emerald' | 'amber';
 }) {
+  if (tone === 'hero') {
+    return (
+      <div className="rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 text-white p-4 flex items-center gap-3 shadow-sm border border-slate-800">
+        <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-emerald-500 text-slate-950">
+          {icon}
+        </div>
+        <div className="min-w-0">
+          <p className="text-xs text-slate-300">{label}</p>
+          <p className="font-semibold text-white truncate">{value}</p>
+          <p className="text-xs text-emerald-300">{sub}</p>
+        </div>
+      </div>
+    );
+  }
   const tones = {
     slate: 'bg-slate-100 text-slate-600',
-    emerald: 'bg-emerald-100 text-emerald-600',
-    amber: 'bg-amber-100 text-amber-600',
+    emerald: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+    amber: 'bg-amber-50 text-amber-600 border border-amber-200',
   } as const;
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center gap-3">
+    <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center gap-3 shadow-sm">
       <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tones[tone]}`}>
         {icon}
       </div>
