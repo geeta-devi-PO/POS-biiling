@@ -44,8 +44,15 @@ export interface Bill {
 }
 
 export interface CartLine {
-  product: Product;
+  id: string;
+  product: Product | null;
+  name: string;
+  unitLabel?: string | null;
+  price: number;
+  originalPrice?: number;
+  discountPct?: number;
   quantity: number;
+  maxStock: number | null;
 }
 
 export interface Shop {

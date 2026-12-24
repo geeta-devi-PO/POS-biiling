@@ -24,6 +24,11 @@
   ON CONFLICT (user_id) DO NOTHING;
 */
 
+ALTER TABLE public.shops ADD COLUMN IF NOT EXISTS gst_number text;
+ALTER TABLE public.shops ADD COLUMN IF NOT EXISTS fssai_number text;
+ALTER TABLE public.shops ADD COLUMN IF NOT EXISTS phone text;
+ALTER TABLE public.shops ADD COLUMN IF NOT EXISTS address text;
+ALTER TABLE public.shops ADD COLUMN IF NOT EXISTS shop_type text NOT NULL DEFAULT 'restaurant';
 ALTER TABLE public.shops ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active';
 ALTER TABLE public.shops ADD COLUMN IF NOT EXISTS status_reason text;
 ALTER TABLE public.shops ADD COLUMN IF NOT EXISTS status_updated_at timestamptz;
@@ -232,6 +237,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+#variable_conflict use_column
 BEGIN
   IF NOT public.is_admin() THEN
     RAISE EXCEPTION 'Not authorized';
@@ -262,14 +268,14 @@ BEGIN
   FROM public.shops s
   LEFT JOIN auth.users u ON u.id = s.owner_id
   LEFT JOIN (
-    SELECT shop_id, COUNT(*) AS cnt
-    FROM public.products
-    GROUP BY shop_id
+    SELECT pr.shop_id, COUNT(*) AS cnt
+    FROM public.products pr
+    GROUP BY pr.shop_id
   ) p ON p.shop_id = s.id
   LEFT JOIN (
-    SELECT shop_id, COUNT(*) AS cnt, SUM(total) AS rev, MAX(created_at) AS last_at
-    FROM public.bills
-    GROUP BY shop_id
+    SELECT bl.shop_id, COUNT(*) AS cnt, SUM(bl.total) AS rev, MAX(bl.created_at) AS last_at
+    FROM public.bills bl
+    GROUP BY bl.shop_id
   ) b ON b.shop_id = s.id
   ORDER BY s.created_at DESC;
 END;

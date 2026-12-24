@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import type { Bill, Product } from '@/lib/types';
+import type { Bill, CartLine, Product } from '@/lib/types';
 import { generateBillNumber } from '@/lib/utils';
 
 export interface CheckoutPayload {
@@ -38,11 +38,11 @@ export function useProducts() {
 }
 
 export async function checkout(
-  lines: { product: Product; quantity: number }[],
+  lines: CartLine[],
   payload: CheckoutPayload
 ): Promise<Bill> {
   const subtotal = lines.reduce(
-    (s, l) => s + l.product.price * l.quantity,
+    (s, l) => s + l.price * l.quantity,
     0
   );
   const discount = Math.min(payload.discount, subtotal);
@@ -71,21 +71,27 @@ export async function checkout(
     .single();
   if (billErr) throw billErr;
 
-  const items = lines.map((l) => ({
-    bill_id: bill.id,
-    product_id: l.product.id,
-    product_name: l.product.unit_label
-      ? `${l.product.name} (${l.product.unit_label})`
-      : l.product.name,
-    quantity: l.quantity,
-    unit_price: l.product.price,
-    line_total: Math.round(l.product.price * l.quantity * 100) / 100,
-  }));
+  const items = lines.map((l) => {
+    const baseName = l.unitLabel ? `${l.name} (${l.unitLabel})` : l.name;
+    const productName =
+      !l.product && l.discountPct && l.discountPct > 0
+        ? `${baseName} (${l.discountPct}% off)`
+        : baseName;
+    return {
+      bill_id: bill.id,
+      product_id: l.product?.id ?? null,
+      product_name: productName,
+      quantity: l.quantity,
+      unit_price: l.price,
+      line_total: Math.round(l.price * l.quantity * 100) / 100,
+    };
+  });
 
   const { error: itemsErr } = await supabase.from('bill_items').insert(items);
   if (itemsErr) throw itemsErr;
 
   for (const l of lines) {
+    if (!l.product) continue;
     const { error: rpcErr } = await supabase.rpc('decrease_product_stock', {
       p_product_id: l.product.id,
       p_qty: l.quantity,

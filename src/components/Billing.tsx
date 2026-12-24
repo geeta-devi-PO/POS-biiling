@@ -1,8 +1,18 @@
 import { useMemo, useState } from 'react';
-import { Check, Minus, Plus, Printer, Search, ShoppingCart, Trash2, X } from 'lucide-react';
+import {
+  Check,
+  FileEdit,
+  Minus,
+  Package,
+  Plus,
+  Printer,
+  Search,
+  ShoppingCart,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type { Bill, CartLine, Product } from '@/lib/types';
-import { useShop } from '@/lib/shop-context';
-import { formatMoney } from '@/lib/shop-context';
+import { useShop, formatMoney } from '@/lib/shop-context';
 import { printReceipt } from '@/lib/print-receipt';
 import { checkout, type CheckoutPayload } from '@/lib/db';
 
@@ -11,8 +21,13 @@ interface BillingProps {
   onSaleComplete: () => void;
 }
 
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
 export default function Billing({ products, onSaleComplete }: BillingProps) {
   const { shop } = useShop();
+  const [entryMode, setEntryMode] = useState<'catalog' | 'custom'>('catalog');
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [subCategory, setSubCategory] = useState('All');
@@ -25,6 +40,15 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<Bill | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Custom item billing state
+  const [customName, setCustomName] = useState('');
+  const [customQty, setCustomQty] = useState('1');
+  const [customPrice, setCustomPrice] = useState('');
+  const [customOfferPrice, setCustomOfferPrice] = useState('');
+  const [customDiscountPct, setCustomDiscountPct] = useState('');
+  const [customLastEdited, setCustomLastEdited] = useState<'offer' | 'discount' | null>(null);
+  const [customError, setCustomError] = useState<string | null>(null);
 
   const taxRatePct = shop?.tax_rate ?? 5;
 
@@ -101,7 +125,7 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
     return Array.from(map.values());
   }, [filtered]);
 
-  const subtotal = cart.reduce((s, l) => s + l.product.price * l.quantity, 0);
+  const subtotal = cart.reduce((s, l) => s + l.price * l.quantity, 0);
   const discountPct = Math.min(Math.max(parseFloat(discount) || 0, 0), 100);
   const discountValue = Math.round(subtotal * (discountPct / 100) * 100) / 100;
   const tax = Math.round((subtotal - discountValue) * (taxRatePct / 100) * 100) / 100;
@@ -110,33 +134,149 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
   function addToCart(product: Product) {
     setError(null);
     setCart((prev) => {
-      const existing = prev.find((l) => l.product.id === product.id);
+      const existing = prev.find((l) => l.product?.id === product.id);
       if (existing) {
         if (existing.quantity >= product.stock) return prev;
         return prev.map((l) =>
-          l.product.id === product.id ? { ...l, quantity: l.quantity + 1 } : l
+          l.product?.id === product.id ? { ...l, quantity: l.quantity + 1 } : l
         );
       }
       if (product.stock <= 0) return prev;
-      return [...prev, { product, quantity: 1 }];
+      return [
+        ...prev,
+        {
+          id: product.id,
+          product,
+          name: product.name,
+          unitLabel: product.unit_label ?? null,
+          price: product.price,
+          quantity: 1,
+          maxStock: product.stock,
+        },
+      ];
     });
   }
 
-  function changeQty(productId: string, delta: number) {
+  function handleCustomPriceChange(raw: string) {
+    const cleaned = raw.replace(/[^0-9.]/g, '');
+    setCustomPrice(cleaned);
+    setCustomError(null);
+    const p = parseFloat(cleaned);
+    if (!Number.isFinite(p) || p <= 0) return;
+
+    if (customLastEdited === 'discount' && customDiscountPct !== '') {
+      const d = Math.min(Math.max(parseFloat(customDiscountPct) || 0, 0), 100);
+      setCustomOfferPrice(String(round2(p * (1 - d / 100))));
+    } else if (customLastEdited === 'offer' && customOfferPrice !== '') {
+      const o = Math.max(parseFloat(customOfferPrice) || 0, 0);
+      setCustomDiscountPct(o >= p ? '0' : String(round2(((p - o) / p) * 100)));
+    }
+  }
+
+  function handleCustomOfferChange(raw: string) {
+    const cleaned = raw.replace(/[^0-9.]/g, '');
+    setCustomLastEdited('offer');
+    setCustomOfferPrice(cleaned);
+    setCustomError(null);
+    if (cleaned === '') {
+      setCustomDiscountPct('');
+      return;
+    }
+    const p = parseFloat(customPrice);
+    const o = parseFloat(cleaned);
+    if (Number.isFinite(p) && p > 0 && Number.isFinite(o) && o >= 0) {
+      setCustomDiscountPct(o >= p ? '0' : String(round2(((p - o) / p) * 100)));
+    }
+  }
+
+  function handleCustomDiscountChange(raw: string) {
+    const cleaned = raw.replace(/[^0-9.]/g, '');
+    const parsed = parseFloat(cleaned);
+    const clampedStr = !isNaN(parsed) && parsed > 100 ? '100' : cleaned;
+    setCustomLastEdited('discount');
+    setCustomDiscountPct(clampedStr);
+    setCustomError(null);
+    if (clampedStr === '') {
+      setCustomOfferPrice('');
+      return;
+    }
+    const p = parseFloat(customPrice);
+    const d = Math.min(Math.max(parseFloat(clampedStr) || 0, 0), 100);
+    if (Number.isFinite(p) && p > 0) {
+      setCustomOfferPrice(String(round2(p * (1 - d / 100))));
+    }
+  }
+
+  function handleAddCustomItem(e: React.FormEvent) {
+    e.preventDefault();
+    const cleanName = customName.trim();
+    const qty = parseInt(customQty, 10);
+    const origPrice = parseFloat(customPrice);
+    const hasOffer = customOfferPrice.trim() !== '';
+    const offerVal = hasOffer ? parseFloat(customOfferPrice) : origPrice;
+
+    if (!cleanName) {
+      setCustomError('Item name is required.');
+      return;
+    }
+    if (!Number.isInteger(qty) || qty <= 0) {
+      setCustomError('Quantity must be at least 1.');
+      return;
+    }
+    if (!Number.isFinite(origPrice) || origPrice <= 0) {
+      setCustomError('Enter a valid item price.');
+      return;
+    }
+    if (hasOffer && (!Number.isFinite(offerVal) || offerVal < 0 || offerVal > origPrice)) {
+      setCustomError('Offer price must be between 0 and the original price.');
+      return;
+    }
+
+    const effectivePrice = round2(hasOffer ? offerVal : origPrice);
+    const pct =
+      origPrice > effectivePrice
+        ? round2(((origPrice - effectivePrice) / origPrice) * 100)
+        : 0;
+
+    setCart((prev) => [
+      ...prev,
+      {
+        id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        product: null,
+        name: cleanName,
+        price: effectivePrice,
+        originalPrice: origPrice > effectivePrice ? origPrice : undefined,
+        discountPct: pct > 0 ? pct : undefined,
+        quantity: qty,
+        maxStock: null,
+      },
+    ]);
+
+    setCustomName('');
+    setCustomQty('1');
+    setCustomPrice('');
+    setCustomOfferPrice('');
+    setCustomDiscountPct('');
+    setCustomLastEdited(null);
+    setCustomError(null);
+    setError(null);
+  }
+
+  function changeQty(lineId: string, delta: number) {
     setCart((prev) =>
       prev
         .map((l) => {
-          if (l.product.id !== productId) return l;
+          if (l.id !== lineId) return l;
           const next = l.quantity + delta;
-          if (next > l.product.stock) return l;
+          if (l.maxStock !== null && next > l.maxStock) return l;
           return { ...l, quantity: next };
         })
         .filter((l) => l.quantity > 0)
     );
   }
 
-  function removeLine(productId: string) {
-    setCart((prev) => prev.filter((l) => l.product.id !== productId));
+  function removeLine(lineId: string) {
+    setCart((prev) => prev.filter((l) => l.id !== lineId));
   }
 
   async function handleCheckout() {
@@ -273,20 +413,182 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 h-full">
-      {/* Product picker */}
+      {/* Product picker / Custom billing */}
       <div className="min-w-0">
-        <div className="flex flex-col sm:flex-row gap-3 mb-4">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name or code..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
-            />
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-4">
+          <div className="inline-flex p-1 rounded-xl bg-white border border-slate-200 self-start shrink-0">
+            <button
+              type="button"
+              onClick={() => setEntryMode('catalog')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                entryMode === 'catalog'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Package className="w-3.5 h-3.5" /> Catalog
+            </button>
+            <button
+              type="button"
+              onClick={() => setEntryMode('custom')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                entryMode === 'custom'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <FileEdit className="w-3.5 h-3.5" /> Custom Bill
+            </button>
           </div>
+
+          {entryMode === 'catalog' && (
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search by name or code..."
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
+              />
+            </div>
+          )}
         </div>
-        <div className="flex gap-2 mb-3 overflow-x-auto pb-1">
+
+        {entryMode === 'custom' ? (
+          <form
+            onSubmit={handleAddCustomItem}
+            className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 max-w-2xl"
+          >
+            <div>
+              <h2 className="font-semibold text-slate-900">Custom Item Billing</h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Enter item details below. Filling Offer Price auto-fills Discount %, and filling Discount % auto-calculates Offer Price.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label className="block sm:col-span-2">
+                <span className="block text-xs font-medium text-slate-500 mb-1.5">
+                  Item name
+                </span>
+                <input
+                  value={customName}
+                  onChange={(e) => {
+                    setCustomName(e.target.value);
+                    if (customError) setCustomError(null);
+                  }}
+                  placeholder="e.g. Designer Kurta / Loose Rice 5 kg"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
+                />
+              </label>
+
+              <label className="block">
+                <span className="block text-xs font-medium text-slate-500 mb-1.5">
+                  Quantity
+                </span>
+                <input
+                  value={customQty}
+                  onChange={(e) => {
+                    setCustomQty(e.target.value.replace(/[^0-9]/g, ''));
+                    if (customError) setCustomError(null);
+                  }}
+                  inputMode="numeric"
+                  placeholder="1"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label className="block">
+                <span className="block text-xs font-medium text-slate-500 mb-1.5">
+                  Price (per unit)
+                </span>
+                <input
+                  value={customPrice}
+                  onChange={(e) => handleCustomPriceChange(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
+                />
+              </label>
+
+              <label className="block">
+                <span className="block text-xs font-medium text-slate-500 mb-1.5">
+                  Offer price (per unit)
+                </span>
+                <input
+                  value={customOfferPrice}
+                  onChange={(e) => handleCustomOfferChange(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="Optional"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                />
+              </label>
+
+              <label className="block">
+                <span className="block text-xs font-medium text-slate-500 mb-1.5">
+                  Discount (%)
+                </span>
+                <div className="relative">
+                  <input
+                    value={customDiscountPct}
+                    onChange={(e) => handleCustomDiscountChange(e.target.value)}
+                    inputMode="decimal"
+                    placeholder="0"
+                    className="w-full pl-3 pr-7 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">
+                    %
+                  </span>
+                </div>
+              </label>
+            </div>
+
+            {(() => {
+              const p = parseFloat(customPrice);
+              const q = parseInt(customQty, 10);
+              const hasOffer = customOfferPrice.trim() !== '';
+              const o = hasOffer ? parseFloat(customOfferPrice) : p;
+              if (!Number.isFinite(p) || p <= 0 || !Number.isInteger(q) || q <= 0) {
+                return null;
+              }
+              const unit = Number.isFinite(o) && o >= 0 ? o : p;
+              const lineTotal = round2(unit * q);
+              const saved = round2(Math.max(p - unit, 0) * q);
+              return (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-600">
+                    Unit price: <strong className="text-slate-900">{formatMoney(unit, shop)}</strong>
+                    {saved > 0 && (
+                      <span className="ml-2 text-emerald-600 font-medium">
+                        (Save {formatMoney(saved, shop)})
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-sm font-semibold text-slate-900">
+                    Line total: {formatMoney(lineTotal, shop)}
+                  </span>
+                </div>
+              );
+            })()}
+
+            {customError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs">
+                {customError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors inline-flex items-center justify-center gap-2"
+            >
+              <Plus className="w-4 h-4" /> Add Item to Bill
+            </button>
+          </form>
+        ) : (
+          <>
+            <div className="flex gap-2 mb-3 overflow-x-auto pb-1">
           {categories.map((c) => (
             <button
               key={c}
@@ -334,7 +636,7 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
             {productGroups.map((group) => {
               if (group.variants.length === 1) {
                 const p = group.variants[0];
-                const inCart = cart.find((l) => l.product.id === p.id);
+                const inCart = cart.find((l) => l.product?.id === p.id);
                 const out = p.stock <= 0;
                 return (
                   <button
@@ -391,7 +693,7 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
                 group.variants.find((v) => v.stock > 0) ??
                 group.variants[0];
               const totalInCart = group.variants.reduce((sum, v) => {
-                const line = cart.find((l) => l.product.id === v.id);
+                const line = cart.find((l) => l.product?.id === v.id);
                 return sum + (line?.quantity ?? 0);
               }, 0);
               const out = active.stock <= 0;
@@ -422,7 +724,7 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
                     <div className="flex flex-wrap gap-1.5 mb-3">
                       {group.variants.map((v) => {
                         const isSelected = v.id === active.id;
-                        const vCart = cart.find((l) => l.product.id === v.id)?.quantity ?? 0;
+                        const vCart = cart.find((l) => l.product?.id === v.id)?.quantity ?? 0;
                         return (
                           <button
                             key={v.id}
@@ -478,6 +780,8 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
             })}
           </div>
         )}
+          </>
+        )}
       </div>
 
       {/* Cart */}
@@ -495,32 +799,37 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
         {cart.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center py-12 text-slate-300">
             <ShoppingCart className="w-12 h-12 mb-3" />
-            <p className="text-sm text-slate-400">Tap products to add them</p>
+            <p className="text-sm text-slate-400">Tap products or add a custom item</p>
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
             {cart.map((l) => (
-              <div key={l.product.id} className="p-4 flex items-center gap-3">
+              <div key={l.id} className="p-4 flex items-center gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-slate-900 truncate">
-                    {l.product.name}
-                    {l.product.unit_label ? ` (${l.product.unit_label})` : ''}
+                    {l.name}
+                    {l.unitLabel ? ` (${l.unitLabel})` : ''}
                   </p>
                   <p className="text-xs text-slate-400">
-                    {formatMoney(l.product.price, shop)} each
+                    {formatMoney(l.price, shop)} each
+                    {l.originalPrice && l.discountPct ? (
+                      <span className="ml-1.5 text-emerald-600">
+                        (was {formatMoney(l.originalPrice, shop)}, {l.discountPct}% off)
+                      </span>
+                    ) : null}
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <button
-                    onClick={() => changeQty(l.product.id, -1)}
+                    onClick={() => changeQty(l.id, -1)}
                     className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center hover:bg-slate-50"
                   >
                     <Minus className="w-3.5 h-3.5" />
                   </button>
                   <span className="w-7 text-center text-sm font-medium">{l.quantity}</span>
                   <button
-                    onClick={() => changeQty(l.product.id, 1)}
-                    disabled={l.quantity >= l.product.stock}
+                    onClick={() => changeQty(l.id, 1)}
+                    disabled={l.maxStock !== null && l.quantity >= l.maxStock}
                     className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center hover:bg-slate-50 disabled:opacity-30"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -528,10 +837,10 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <span className="text-sm font-semibold w-16 text-right">
-                    {formatMoney(l.product.price * l.quantity, shop)}
+                    {formatMoney(l.price * l.quantity, shop)}
                   </span>
                   <button
-                    onClick={() => removeLine(l.product.id)}
+                    onClick={() => removeLine(l.id)}
                     className="text-slate-300 hover:text-red-500 transition-colors"
                   >
                     <Trash2 className="w-4 h-4" />
