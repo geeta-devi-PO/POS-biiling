@@ -279,21 +279,17 @@ export default function App() {
       if (err) {
         const missingExtraCol =
           err.code === 'PGRST204' ||
-          /gst_number|fssai_number|phone|address|shop_type/i.test(err.message);
+        /gst_number|fssai_number/i.test(err.message);
         if (!missingExtraCol) return err.message;
 
         const cols = dbShopColumnsRef.current;
         const corePayload: Record<string, unknown> = {
-          name: values.name,
           currency_code: values.currency_code,
           currency_symbol: values.currency_symbol,
           tax_rate: values.tax_rate,
         };
-        if (cols.has('shop_type')) corePayload.shop_type = values.shop_type;
         if (cols.has('gst_number')) corePayload.gst_number = values.gst_number;
         if (cols.has('fssai_number')) corePayload.fssai_number = values.fssai_number;
-        if (cols.has('phone')) corePayload.phone = values.phone;
-        if (cols.has('address')) corePayload.address = values.address;
 
         const { error: coreErr } = await supabase
           .from('shops')
@@ -302,11 +298,8 @@ export default function App() {
         if (coreErr) return coreErr.message;
 
         writeLocalShopExtras(shop.id, {
-          shop_type: values.shop_type,
           gst_number: values.gst_number,
           fssai_number: values.fssai_number,
-          phone: values.phone,
-          address: values.address,
         });
       }
       await refreshShop();
@@ -450,9 +443,8 @@ export default function App() {
         <div className="flex-1 flex items-center justify-center">
           <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-6 text-center space-y-4 shadow-2xl">
             <div
-              className={`mx-auto w-12 h-12 rounded-2xl flex items-center justify-center ${
-                isRevoked ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-600'
-              }`}
+              className={`mx-auto w-12 h-12 rounded-2xl flex items-center justify-center ${isRevoked ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-600'
+                }`}
             >
               {isRevoked ? (
                 <Ban className="w-6 h-6" />
@@ -558,11 +550,10 @@ export default function App() {
                 <button
                   key={t.id}
                   onClick={() => setTab(t.id)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium transition-colors ${
-                    tab === t.id
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium transition-colors ${tab === t.id
                       ? 'bg-emerald-500 text-slate-950 shadow-sm'
                       : 'text-slate-300 hover:text-white hover:bg-white/10'
-                  }`}
+                    }`}
                 >
                   {t.icon}
                   {t.label}
@@ -614,9 +605,8 @@ export default function App() {
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`flex-1 flex flex-col items-center gap-0.5 py-2.5 text-[11px] transition-colors ${
-                tab === t.id ? 'text-emerald-400 font-medium' : 'text-slate-400'
-              }`}
+              className={`flex-1 flex flex-col items-center gap-0.5 py-2.5 text-[11px] transition-colors ${tab === t.id ? 'text-emerald-400 font-medium' : 'text-slate-400'
+                }`}
             >
               {t.icon}
               {t.label}

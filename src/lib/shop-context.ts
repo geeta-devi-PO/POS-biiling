@@ -1,11 +1,7 @@
 import { createContext, useContext } from 'react';
-import type { Shop, ShopType } from '@/lib/types';
+import type { Shop } from '@/lib/types';
 
 export interface ShopUpdateValues {
-  name: string;
-  shop_type: ShopType;
-  phone: string | null;
-  address: string | null;
   currency_code: string;
   currency_symbol: string;
   tax_rate: number;
@@ -24,9 +20,9 @@ export interface ShopContextValue {
 export const ShopContext = createContext<ShopContextValue>({
   shop: null,
   loading: true,
-  refreshShop: async () => {},
+  refreshShop: async () => { },
   updateShop: async () => null,
-  signOut: async () => {},
+  signOut: async () => { },
 });
 
 export function useShop() {

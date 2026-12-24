@@ -2,6 +2,37 @@ export type ShopType = 'restaurant' | 'grocery' | 'garments' | 'general';
 
 export type ShopStatus = 'active' | 'hold' | 'revoked';
 
+export type ChangeRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ShopChangeRequest {
+  id: string;
+  shop_id: string;
+  owner_id: string;
+  requested_phone: string | null;
+  requested_address: string | null;
+  reason: string | null;
+  status: ChangeRequestStatus;
+  admin_note: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+}
+
+export interface AdminChangeRequest {
+  id: string;
+  shop_id: string;
+  shop_name: string;
+  owner_email: string | null;
+  current_phone: string | null;
+  current_address: string | null;
+  requested_phone: string | null;
+  requested_address: string | null;
+  reason: string | null;
+  status: ChangeRequestStatus;
+  admin_note: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+}
+
 export interface Product {
   id: string;
   shop_id: string | null;
