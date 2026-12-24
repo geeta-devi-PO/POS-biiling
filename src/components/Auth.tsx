@@ -6,8 +6,10 @@ import {
   Eye,
   EyeOff,
   FileSpreadsheet,
+  FileText,
   Globe,
   ImagePlus,
+  Lock,
   Printer,
   Receipt,
   ShieldCheck,
@@ -20,6 +22,8 @@ import {
 import { supabase } from '@/lib/supabase';
 import type { ShopType } from '@/lib/types';
 import { getShopPreset, SHOP_TYPE_LIST } from '@/lib/shop-presets';
+import LegalDialog, { type LegalTab } from '@/components/LegalDialog';
+import { PRIVACY_VERSION, TERMS_VERSION } from '@/lib/terms';
 
 const GLOBAL_CURRENCIES = ['₹ INR', '$ USD', '€ EUR', '£ GBP', 'د.إ AED', 'S$ SGD'];
 
@@ -82,6 +86,11 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
   const [address, setAddress] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [legalDialog, setLegalDialog] = useState<{ open: boolean; tab: LegalTab }>({
+    open: false,
+    tab: 'privacy',
+  });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -119,7 +128,14 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
         setError('Passwords do not match.');
         return;
       }
+      if (!acceptedTerms) {
+        setError(
+          'Please review the Privacy Policy (DPDP Notice) and accept the Terms & Conditions to register.'
+        );
+        return;
+      }
 
+      const acceptedAt = new Date().toISOString();
       setBusy(true);
       try {
         const { data, error: signUpError } = await supabase.auth.signUp({
@@ -131,6 +147,23 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
               shop_type: shopType,
               phone: cleanPhone,
               address: cleanAddress,
+              terms_accepted: true,
+              terms_version: TERMS_VERSION,
+              privacy_version: PRIVACY_VERSION,
+              terms_accepted_at: acceptedAt,
+              consent_details: {
+                framework: 'India DPDP Act 2023 & DPDP Rules 2025',
+                terms_version: TERMS_VERSION,
+                privacy_version: PRIVACY_VERSION,
+                dpdp_notice_acknowledged: true,
+                purpose_limitation_acknowledged: true,
+                accepted_at: acceptedAt,
+                source: 'web_registration',
+                shop_name: cleanName,
+                shop_type: shopType,
+                phone: cleanPhone,
+                user_agent: typeof navigator !== 'undefined' ? navigator.userAgent : null,
+              },
             },
           },
         });
@@ -175,10 +208,15 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
   function switchMode(next: 'signin' | 'signup') {
     setMode(next);
     setConfirmPassword('');
+    setAcceptedTerms(false);
     setShowPassword(false);
     setShowConfirmPassword(false);
     setError(null);
     setNotice(null);
+  }
+
+  function openLegal(tab: LegalTab) {
+    setLegalDialog({ open: true, tab });
   }
 
   function selectVertical(type: ShopType) {
@@ -529,44 +567,97 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                   </div>
 
                   {mode === 'signup' && (
-                    <div>
-                      <label
-                        htmlFor="auth-confirm-password"
-                        className="block text-xs font-medium text-slate-500 mb-1.5"
-                      >
-                        Re-enter password
-                      </label>
-                      <div className="relative">
-                        <input
-                          id="auth-confirm-password"
-                          name="confirm-password"
-                          type={showConfirmPassword ? 'text' : 'password'}
-                          autoComplete="new-password"
-                          enterKeyHint="done"
-                          required
-                          minLength={6}
-                          value={confirmPassword}
-                          onChange={(e) => {
-                            setConfirmPassword(e.target.value);
-                            if (error) setError(null);
-                          }}
-                          placeholder="Re-enter your password"
-                          className="w-full pl-3 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-slate-400"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowConfirmPassword((v) => !v)}
-                          aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                    <>
+                      <div>
+                        <label
+                          htmlFor="auth-confirm-password"
+                          className="block text-xs font-medium text-slate-500 mb-1.5"
                         >
-                          {showConfirmPassword ? (
-                            <EyeOff className="w-4 h-4" />
-                          ) : (
-                            <Eye className="w-4 h-4" />
-                          )}
-                        </button>
+                          Re-enter password
+                        </label>
+                        <div className="relative">
+                          <input
+                            id="auth-confirm-password"
+                            name="confirm-password"
+                            type={showConfirmPassword ? 'text' : 'password'}
+                            autoComplete="new-password"
+                            enterKeyHint="done"
+                            required
+                            minLength={6}
+                            value={confirmPassword}
+                            onChange={(e) => {
+                              setConfirmPassword(e.target.value);
+                              if (error) setError(null);
+                            }}
+                            placeholder="Re-enter your password"
+                            className="w-full pl-3 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-slate-400"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowConfirmPassword((v) => !v)}
+                            aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                          >
+                            {showConfirmPassword ? (
+                              <EyeOff className="w-4 h-4" />
+                            ) : (
+                              <Eye className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
                       </div>
-                    </div>
+
+                      <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-700">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Lock className="w-3 h-3 text-emerald-600" />
+                            DPDP Act &amp; Rules 2025 Notice
+                          </span>
+                          <span className="text-slate-400">v{PRIVACY_VERSION}</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 leading-relaxed">
+                          We collect your shop name, email, mobile, and address strictly for POS
+                          tenant setup, invoicing, and compliance verification—never sold or
+                          repurposed. Encrypted at rest &amp; in transit; withdrawable anytime in
+                          Settings.
+                        </p>
+                        <div className="flex items-start gap-2.5 pt-1">
+                          <input
+                            id="auth-accept-terms"
+                            name="accept_terms"
+                            type="checkbox"
+                            checked={acceptedTerms}
+                            onChange={(e) => {
+                              setAcceptedTerms(e.target.checked);
+                              if (error) setError(null);
+                            }}
+                            className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-emerald-600 shrink-0 cursor-pointer"
+                          />
+                          <label
+                            htmlFor="auth-accept-terms"
+                            className="text-xs text-slate-600 leading-relaxed cursor-pointer"
+                          >
+                            I confirm I am 18+ and consent to the{' '}
+                            <button
+                              type="button"
+                              onClick={() => openLegal('privacy')}
+                              className="font-semibold text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
+                            >
+                              Privacy Policy &amp; DPDP Notice
+                            </button>{' '}
+                            and agree to the{' '}
+                            <button
+                              type="button"
+                              onClick={() => openLegal('terms')}
+                              className="font-semibold text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
+                            >
+                              Terms &amp; Conditions
+                            </button>
+                            .
+                          </label>
+                        </div>
+                      </div>
+                    </>
                   )}
 
                   {error && (
@@ -687,17 +778,44 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
             <span className="text-slate-600">&middot;</span>
             <span>&copy; 2026 BB.com &mdash; All rights reserved by BB.com since 2026.</span>
           </div>
-          {onOpenAdmin && (
+          <div className="flex flex-wrap items-center gap-4">
             <button
               type="button"
-              onClick={onOpenAdmin}
+              onClick={() => openLegal('privacy')}
               className="inline-flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors"
             >
-              <ShieldCheck className="w-3.5 h-3.5" /> BB Admin Portal
+              <Lock className="w-3.5 h-3.5" /> Privacy Policy (DPDP)
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => openLegal('terms')}
+              className="inline-flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors"
+            >
+              <FileText className="w-3.5 h-3.5" /> Terms &amp; Conditions
+            </button>
+            {onOpenAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="inline-flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" /> BB Admin Portal
+              </button>
+            )}
+          </div>
         </div>
       </footer>
+
+      <LegalDialog
+        open={legalDialog.open}
+        initialTab={legalDialog.tab}
+        showAcceptButton={mode === 'signup'}
+        onClose={() => setLegalDialog((prev) => ({ ...prev, open: false }))}
+        onAcceptAll={() => {
+          setAcceptedTerms(true);
+          if (error) setError(null);
+        }}
+      />
     </div>
   );
 }

@@ -4,6 +4,27 @@ export type ShopStatus = 'active' | 'hold' | 'revoked';
 
 export type ChangeRequestStatus = 'pending' | 'approved' | 'rejected';
 
+export type DpdpRequestType = 'withdrawal' | 'erasure' | 'grievance' | 'access';
+
+export type DpdpRequestStatus = 'open' | 'in_review' | 'resolved';
+
+export interface DpdpRequest {
+  id: string;
+  shop_id: string;
+  owner_id: string;
+  request_type: DpdpRequestType;
+  details: string | null;
+  status: DpdpRequestStatus;
+  admin_response: string | null;
+  created_at: string;
+  resolved_at: string | null;
+}
+
+export interface AdminDpdpRequest extends DpdpRequest {
+  shop_name: string;
+  owner_email: string | null;
+}
+
 export interface ShopChangeRequest {
   id: string;
   shop_id: string;
@@ -101,6 +122,10 @@ export interface Shop {
   status?: ShopStatus;
   status_reason?: string | null;
   status_updated_at?: string | null;
+  terms_accepted?: boolean;
+  terms_version?: string | null;
+  privacy_version?: string | null;
+  terms_accepted_at?: string | null;
   created_at: string;
 }
 
@@ -120,6 +145,10 @@ export interface AdminShopSummary {
   status: ShopStatus;
   status_reason: string | null;
   status_updated_at: string | null;
+  terms_accepted?: boolean;
+  terms_version?: string | null;
+  privacy_version?: string | null;
+  terms_accepted_at?: string | null;
   created_at: string;
   product_count: number;
   bill_count: number;

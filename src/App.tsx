@@ -200,13 +200,19 @@ export default function App() {
           return false;
         }
       })();
-      if (!alreadySynced) {
+      const needsConsentSync = 'terms_accepted' in row && !row.terms_accepted;
+      if (!alreadySynced || needsConsentSync) {
         const { data: userData } = await supabase.auth.getUser();
         const meta = (userData.user?.user_metadata ?? {}) as {
           shop_name?: string;
           shop_type?: string;
           phone?: string;
           address?: string;
+          terms_accepted?: boolean;
+          terms_version?: string;
+          privacy_version?: string;
+          terms_accepted_at?: string;
+          consent_details?: Record<string, unknown>;
         };
         const metaName = meta.shop_name?.trim();
         const metaType = meta.shop_type ? normalizeShopType(meta.shop_type) : null;
@@ -214,14 +220,27 @@ export default function App() {
         const metaAddress = meta.address?.trim() || null;
 
         const patch: Record<string, unknown> = {};
-        if (metaName && (row.name === 'Bai Behen Dosa' || row.name === 'My Shop')) {
-          patch.name = metaName;
+        if (!alreadySynced) {
+          if (metaName && (row.name === 'Bai Behen Dosa' || row.name === 'My Shop')) {
+            patch.name = metaName;
+          }
+          if ('shop_type' in row && metaType && row.shop_type === 'restaurant') {
+            patch.shop_type = metaType;
+          }
+          if ('phone' in row && !row.phone && metaPhone) patch.phone = metaPhone;
+          if ('address' in row && !row.address && metaAddress) patch.address = metaAddress;
         }
-        if ('shop_type' in row && metaType && row.shop_type === 'restaurant') {
-          patch.shop_type = metaType;
+        if (needsConsentSync && meta.terms_accepted === true) {
+          patch.terms_accepted = true;
+          if (meta.terms_version) patch.terms_version = meta.terms_version;
+          if ('privacy_version' in row && (meta.privacy_version || meta.terms_version)) {
+            patch.privacy_version = meta.privacy_version || meta.terms_version;
+          }
+          patch.terms_accepted_at = meta.terms_accepted_at || new Date().toISOString();
+          if ('consent_details' in row && meta.consent_details) {
+            patch.consent_details = meta.consent_details;
+          }
         }
-        if ('phone' in row && !row.phone && metaPhone) patch.phone = metaPhone;
-        if ('address' in row && !row.address && metaAddress) patch.address = metaAddress;
 
         if (Object.keys(patch).length > 0) {
           const { data: updated } = await supabase
@@ -234,9 +253,10 @@ export default function App() {
         }
 
         if (
-          (metaPhone && !('phone' in row)) ||
-          (metaAddress && !('address' in row)) ||
-          (metaType && !('shop_type' in row))
+          !alreadySynced &&
+          ((metaPhone && !('phone' in row)) ||
+            (metaAddress && !('address' in row)) ||
+            (metaType && !('shop_type' in row)))
         ) {
           writeLocalShopExtras(row.id, {
             phone: localExtras.phone ?? metaPhone,

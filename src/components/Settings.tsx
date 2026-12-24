@@ -3,19 +3,24 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
+  Download,
   FileCheck2,
+  FileText,
   Globe,
   Lock,
   Receipt,
   Save,
   Send,
+  ShieldCheck,
   Store,
   XCircle,
 } from 'lucide-react';
 import { formatMoney, useShop } from '@/lib/shop-context';
 import { supabase } from '@/lib/supabase';
-import type { ShopChangeRequest } from '@/lib/types';
+import type { DpdpRequest, DpdpRequestType, ShopChangeRequest } from '@/lib/types';
 import { getShopPreset, normalizeShopType } from '@/lib/shop-presets';
+import LegalDialog, { type LegalTab } from '@/components/LegalDialog';
+import { GRIEVANCE_CONTACT, PRIVACY_VERSION, TERMS_VERSION } from '@/lib/terms';
 import { generateBillNumber } from '@/lib/utils';
 
 const CURRENCY_PRESETS: { code: string; symbol: string; label: string }[] = [
@@ -50,20 +55,100 @@ export default function Settings() {
   const [reqBusy, setReqBusy] = useState(false);
   const [reqError, setReqError] = useState<string | null>(null);
   const [reqMessage, setReqMessage] = useState<string | null>(null);
+  const [legalDialog, setLegalDialog] = useState<{ open: boolean; tab: LegalTab }>({
+    open: false,
+    tab: 'privacy',
+  });
+  const [latestDpdp, setLatestDpdp] = useState<DpdpRequest | null>(null);
+  const [showDpdpForm, setShowDpdpForm] = useState(false);
+  const [dpdpType, setDpdpType] = useState<DpdpRequestType>('withdrawal');
+  const [dpdpDetails, setDpdpDetails] = useState('');
+  const [dpdpBusy, setDpdpBusy] = useState(false);
+  const [dpdpError, setDpdpError] = useState<string | null>(null);
+  const [dpdpMessage, setDpdpMessage] = useState<string | null>(null);
 
   const loadLatestRequest = useCallback(async () => {
     if (!shop?.id) return;
-    const { data, error: reqErr } = await supabase
-      .from('shop_change_requests')
-      .select('*')
-      .eq('shop_id', shop.id)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (!reqErr) {
-      setLatestRequest((data as ShopChangeRequest | null) ?? null);
+    const [changeRes, dpdpRes] = await Promise.all([
+      supabase
+        .from('shop_change_requests')
+        .select('*')
+        .eq('shop_id', shop.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from('dpdp_requests')
+        .select('*')
+        .eq('shop_id', shop.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    if (!changeRes.error) {
+      setLatestRequest((changeRes.data as ShopChangeRequest | null) ?? null);
+    }
+    if (!dpdpRes.error) {
+      setLatestDpdp((dpdpRes.data as DpdpRequest | null) ?? null);
     }
   }, [shop?.id]);
+
+  async function handleSubmitDpdpRequest() {
+    if (!shop) return;
+    setDpdpBusy(true);
+    setDpdpError(null);
+    setDpdpMessage(null);
+    const { error: insertErr } = await supabase.from('dpdp_requests').insert({
+      shop_id: shop.id,
+      owner_id: shop.owner_id,
+      request_type: dpdpType,
+      details: dpdpDetails.trim() || null,
+    });
+    setDpdpBusy(false);
+    if (insertErr) {
+      setDpdpError(insertErr.message);
+      return;
+    }
+    setShowDpdpForm(false);
+    setDpdpDetails('');
+    setDpdpMessage('DPDP request submitted to BB.com Data Protection & Grievance Officer.');
+    await loadLatestRequest();
+  }
+
+  function handleExportDataSummary() {
+    if (!shop) return;
+    const summary = {
+      exported_at: new Date().toISOString(),
+      compliance_framework: 'India DPDP Act, 2023 & DPDP Rules, 2025',
+      shop_profile: {
+        id: shop.id,
+        name: shop.name,
+        shop_type: shop.shop_type,
+        phone: shop.phone ?? null,
+        address: shop.address ?? null,
+        gst_number: shop.gst_number ?? null,
+        fssai_number: shop.fssai_number ?? null,
+        currency_code: shop.currency_code,
+        tax_rate: shop.tax_rate,
+        status: shop.status ?? 'active',
+        created_at: shop.created_at,
+      },
+      consent_record: {
+        terms_accepted: Boolean(shop.terms_accepted),
+        terms_version: shop.terms_version ?? TERMS_VERSION,
+        privacy_version: shop.privacy_version ?? PRIVACY_VERSION,
+        terms_accepted_at: shop.terms_accepted_at ?? null,
+      },
+      grievance_officer: GRIEVANCE_CONTACT,
+    };
+    const blob = new Blob([JSON.stringify(summary, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `dpdp-data-summary-${shop.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'shop'}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
 
   useEffect(() => {
     if (!shop) return;
@@ -481,6 +566,42 @@ export default function Settings() {
                 </div>
               )}
             </div>
+
+            <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-slate-600">
+                <FileText className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                {shop?.terms_accepted ? (
+                  <span>
+                    Terms &amp; Conditions accepted (
+                    <span className="font-medium text-slate-900">
+                      v{shop.terms_version || TERMS_VERSION}
+                    </span>
+                    {shop.terms_accepted_at
+                      ? ` · ${new Date(shop.terms_accepted_at).toLocaleDateString('en-IN')}`
+                      : ''}
+                    )
+                  </span>
+                ) : (
+                  <span>Terms &amp; Conditions (v{TERMS_VERSION})</span>
+                )}
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setLegalDialog({ open: true, tab: 'privacy' })}
+                  className="font-medium text-emerald-700 hover:text-emerald-800 underline underline-offset-2"
+                >
+                  Privacy Policy (DPDP)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLegalDialog({ open: true, tab: 'terms' })}
+                  className="font-medium text-emerald-700 hover:text-emerald-800 underline underline-offset-2"
+                >
+                  Terms &amp; Conditions
+                </button>
+              </div>
+            </div>
           </div>
 
           {/* Card 2: Currency & Tax */}
@@ -596,6 +717,171 @@ export default function Settings() {
                 {saving ? 'Saving...' : 'Save Settings'}
               </button>
             </div>
+          </div>
+
+          {/* Card 4: DPDP Act 2023 & Rules 2025 Compliance */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 shadow-sm">
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-slate-900 text-sm">
+                    Privacy, Consent &amp; DPDP Rights
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    India&apos;s DPDP Act, 2023 &amp; DPDP Rules, 2025 transparency, consent &amp; grievance controls.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportDataSummary}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" /> Export JSON
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <p className="font-semibold text-slate-900">Purpose Limitation &amp; Security</p>
+                <p className="text-slate-500 leading-relaxed">
+                  Data is used strictly for POS operations &amp; statutory billing, protected via
+                  TLS, encrypted storage, and shop-isolated Row-Level Security (Rule 6).
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <p className="font-semibold text-slate-900">{GRIEVANCE_CONTACT.role}</p>
+                <p className="font-mono text-slate-700">{GRIEVANCE_CONTACT.email}</p>
+                <p className="text-[11px] text-slate-500">{GRIEVANCE_CONTACT.acknowledgement}.</p>
+              </div>
+            </div>
+
+            {dpdpError && (
+              <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{dpdpError}</span>
+              </div>
+            )}
+            {dpdpMessage && (
+              <div className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{dpdpMessage}</span>
+              </div>
+            )}
+
+            {latestDpdp && (
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900 capitalize">
+                    Latest DPDP Request: {latestDpdp.request_type}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-medium capitalize text-slate-700">
+                    {latestDpdp.status.replace('_', ' ')}
+                  </span>
+                </div>
+                {latestDpdp.details && <p className="text-slate-600">{latestDpdp.details}</p>}
+                {latestDpdp.admin_response && (
+                  <p className="text-emerald-700 font-medium">
+                    Officer response: {latestDpdp.admin_response}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {!showDpdpForm ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex items-center gap-3 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setLegalDialog({ open: true, tab: 'privacy' })}
+                    className="font-medium text-emerald-700 hover:text-emerald-800 underline underline-offset-2"
+                  >
+                    Read DPDP Privacy Notice
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLegalDialog({ open: true, tab: 'terms' })}
+                    className="font-medium text-slate-600 hover:text-slate-900 underline underline-offset-2"
+                  >
+                    Read Terms
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDpdpForm(true);
+                    setDpdpError(null);
+                    setDpdpMessage(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                >
+                  <Send className="w-3.5 h-3.5 text-emerald-600" />
+                  Withdraw Consent / Erasure / Grievance
+                </button>
+              </div>
+            ) : (
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-semibold text-slate-900">
+                    Submit DPDP Data Principal Request
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => setShowDpdpForm(false)}
+                    className="text-xs text-slate-500 hover:text-slate-800"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <label className="block">
+                  <span className="block text-[11px] font-medium text-slate-500 mb-1">
+                    Request type
+                  </span>
+                  <select
+                    value={dpdpType}
+                    onChange={(e) => setDpdpType(e.target.value as DpdpRequestType)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  >
+                    <option value="withdrawal">Withdraw Consent (Section 6(4))</option>
+                    <option value="erasure">Request Data Erasure (Section 12)</option>
+                    <option value="grievance">Privacy Grievance (Section 13)</option>
+                    <option value="access">Full Data Processing Summary (Section 11)</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="block text-[11px] font-medium text-slate-500 mb-1">
+                    Details (optional)
+                  </span>
+                  <textarea
+                    rows={2}
+                    value={dpdpDetails}
+                    onChange={(e) => setDpdpDetails(e.target.value)}
+                    placeholder="Describe your consent withdrawal, erasure, or grievance request"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm resize-none focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  />
+                </label>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowDpdpForm(false)}
+                    className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-600 hover:bg-slate-100"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={dpdpBusy}
+                    onClick={() => void handleSubmitDpdpRequest()}
+                    className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {dpdpBusy ? 'Submitting...' : 'Submit DPDP Request'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -715,6 +1001,12 @@ export default function Settings() {
           </div>
         </div>
       </div>
+
+      <LegalDialog
+        open={legalDialog.open}
+        initialTab={legalDialog.tab}
+        onClose={() => setLegalDialog((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   );
 }

@@ -439,6 +439,18 @@ export default function AdminDashboard({
                             <p className="text-[11px] text-slate-400 mt-0.5">
                               Joined {new Date(shop.created_at).toLocaleDateString('en-IN')}
                             </p>
+                            <p className="text-[11px] mt-0.5">
+                              {shop.terms_accepted ? (
+                                <span className="text-emerald-700 font-medium">
+                                  T&amp;C v{shop.terms_version || '2026-01'}
+                                  {shop.terms_accepted_at
+                                    ? ` · ${new Date(shop.terms_accepted_at).toLocaleDateString('en-IN')}`
+                                    : ''}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">T&amp;C consent not recorded</span>
+                              )}
+                            </p>
                           </td>
                           <td className="px-5 py-3.5 text-right whitespace-nowrap">
                             <p className="font-medium text-slate-900">{revenueText}</p>
