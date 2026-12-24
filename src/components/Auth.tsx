@@ -114,7 +114,7 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
           <div className="mx-auto w-12 h-12 rounded-2xl bg-slate-900 flex items-center justify-center mb-4">
             <Store className="w-6 h-6 text-white" />
           </div>
-          <h1 className="text-2xl font-semibold text-slate-900">ShopKeeper POS</h1>
+          <h1 className="text-2xl font-semibold text-slate-900">Business Buddy</h1>
           <p className="text-sm text-slate-500 mt-1">
             {mode === 'signup'
               ? 'Create your shop account to get started'
