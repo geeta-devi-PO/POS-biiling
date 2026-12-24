@@ -79,8 +79,13 @@ export function printReceipt({ bill, items, shop }: PrintOptions) {
     ${rows}
   </table>
   <div class="divider"></div>
-  <div class="row muted"><span>Subtotal</span><span>${money(bill.subtotal)}</span></div>
-  ${bill.discount > 0 ? `<div class="row muted"><span>Discount</span><span>-${money(bill.discount)}</span></div>` : ''}
+  <div class="row muted"><span>Total Price</span><span>${money(bill.subtotal)}</span></div>
+  ${
+    bill.discount > 0
+      ? `<div class="row muted"><span>Discount</span><span>-${money(bill.discount)}</span></div>
+         <div class="row muted"><span>Offer Price</span><span>${money(Math.max(bill.subtotal - bill.discount, 0))}</span></div>`
+      : ''
+  }
   <div class="row muted"><span>Tax (${taxRatePct}%)</span><span>${money(bill.tax)}</span></div>
   <table class="total">
     <tr><td>TOTAL (${escapeHtml(bill.payment_method)})</td><td class="right">${money(bill.total)}</td></tr>

@@ -33,7 +33,9 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
   const [subCategory, setSubCategory] = useState('All');
   const [selectedVariantByGroup, setSelectedVariantByGroup] = useState<Record<string, string>>({});
   const [cart, setCart] = useState<CartLine[]>([]);
-  const [discount, setDiscount] = useState('0');
+  const [discount, setDiscount] = useState('');
+  const [billOfferPrice, setBillOfferPrice] = useState('');
+  const [billLastEdited, setBillLastEdited] = useState<'offer' | 'discount' | null>(null);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Cash');
@@ -126,10 +128,31 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
   }, [filtered]);
 
   const subtotal = cart.reduce((s, l) => s + l.price * l.quantity, 0);
-  const discountPct = Math.min(Math.max(parseFloat(discount) || 0, 0), 100);
-  const discountValue = Math.round(subtotal * (discountPct / 100) * 100) / 100;
-  const tax = Math.round((subtotal - discountValue) * (taxRatePct / 100) * 100) / 100;
-  const total = Math.round((subtotal - discountValue + tax) * 100) / 100;
+  const usingBillOffer = billLastEdited === 'offer' && billOfferPrice.trim() !== '';
+  const rawOfferNum = usingBillOffer
+    ? Math.min(Math.max(parseFloat(billOfferPrice) || 0, 0), subtotal)
+    : subtotal;
+  const discountValue = usingBillOffer
+    ? round2(Math.max(subtotal - rawOfferNum, 0))
+    : round2(subtotal * (Math.min(Math.max(parseFloat(discount) || 0, 0), 100) / 100));
+  const discountPct = usingBillOffer
+    ? subtotal > 0
+      ? round2((discountValue / subtotal) * 100)
+      : 0
+    : Math.min(Math.max(parseFloat(discount) || 0, 0), 100);
+  const displayedBillOffer = usingBillOffer
+    ? billOfferPrice
+    : discountPct > 0 && subtotal > 0
+      ? String(round2(subtotal - discountValue))
+      : '';
+  const displayedBillDiscount = usingBillOffer
+    ? subtotal > 0
+      ? String(discountPct)
+      : '0'
+    : discount;
+  const offerSubtotal = round2(Math.max(subtotal - discountValue, 0));
+  const tax = Math.round(offerSubtotal * (taxRatePct / 100) * 100) / 100;
+  const total = Math.round((offerSubtotal + tax) * 100) / 100;
 
   function addToCart(product: Product) {
     setError(null);
@@ -295,7 +318,9 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
       const bill = await checkout(cart, payload);
       setReceipt(bill);
       setCart([]);
-      setDiscount('0');
+      setDiscount('');
+      setBillOfferPrice('');
+      setBillLastEdited(null);
       setCustomerName('');
       setCustomerPhone('');
       setPaymentMethod('Cash');
@@ -370,14 +395,20 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
             ))}
             <div className="border-t border-dashed my-3" />
             <div className="flex justify-between text-slate-500">
-              <span>Subtotal</span>
+              <span>Total Price</span>
               <span>{formatMoney(receipt.subtotal, shop)}</span>
             </div>
             {receipt.discount > 0 && (
-              <div className="flex justify-between text-slate-500">
-                <span>Discount</span>
-                <span>-{formatMoney(receipt.discount, shop)}</span>
-              </div>
+              <>
+                <div className="flex justify-between text-emerald-600">
+                  <span>Discount</span>
+                  <span>-{formatMoney(receipt.discount, shop)}</span>
+                </div>
+                <div className="flex justify-between text-slate-700 font-medium">
+                  <span>Offer Price</span>
+                  <span>{formatMoney(round2(receipt.subtotal - receipt.discount), shop)}</span>
+                </div>
+              </>
             )}
             <div className="flex justify-between text-slate-500">
               <span>Tax ({taxRatePct}%)</span>
@@ -868,45 +899,86 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
               className="px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="relative">
+          <div className="grid grid-cols-3 gap-2">
+            <label className="block">
+              <span className="block text-[11px] text-slate-400 mb-1">Offer price</span>
               <input
-                value={discount}
+                value={displayedBillOffer}
                 onChange={(e) => {
                   const cleaned = e.target.value.replace(/[^0-9.]/g, '');
-                  const num = parseFloat(cleaned);
-                  setDiscount(!isNaN(num) && num > 100 ? '100' : cleaned);
+                  if (cleaned === '') {
+                    setBillOfferPrice('');
+                    setDiscount('');
+                    setBillLastEdited(null);
+                    return;
+                  }
+                  setBillLastEdited('offer');
+                  setBillOfferPrice(cleaned);
                 }}
-                placeholder="Discount %"
+                placeholder={subtotal > 0 ? String(round2(subtotal)) : '0.00'}
                 inputMode="decimal"
-                className="w-full pl-3 pr-7 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                disabled={subtotal <= 0}
+                className="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:bg-slate-50"
               />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">
-                %
-              </span>
-            </div>
-            <select
-              value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-            >
-              <option>Cash</option>
-              <option>Card</option>
-              <option>UPI</option>
-              <option>Other</option>
-            </select>
+            </label>
+            <label className="block">
+              <span className="block text-[11px] text-slate-400 mb-1">Discount %</span>
+              <div className="relative">
+                <input
+                  value={displayedBillDiscount}
+                  onChange={(e) => {
+                    const cleaned = e.target.value.replace(/[^0-9.]/g, '');
+                    if (cleaned === '') {
+                      setDiscount('');
+                      setBillOfferPrice('');
+                      setBillLastEdited(null);
+                      return;
+                    }
+                    const num = parseFloat(cleaned);
+                    setBillLastEdited('discount');
+                    setDiscount(!isNaN(num) && num > 100 ? '100' : cleaned);
+                  }}
+                  placeholder="0"
+                  inputMode="decimal"
+                  disabled={subtotal <= 0}
+                  className="w-full pl-2.5 pr-6 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:bg-slate-50"
+                />
+                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                  %
+                </span>
+              </div>
+            </label>
+            <label className="block">
+              <span className="block text-[11px] text-slate-400 mb-1">Payment</span>
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                className="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              >
+                <option>Cash</option>
+                <option>Card</option>
+                <option>UPI</option>
+                <option>Other</option>
+              </select>
+            </label>
           </div>
 
           <div className="space-y-1.5 text-sm pt-1">
             <div className="flex justify-between text-slate-500">
-              <span>Subtotal</span>
+              <span>Total Price</span>
               <span>{formatMoney(subtotal, shop)}</span>
             </div>
             {discountValue > 0 && (
-              <div className="flex justify-between text-emerald-600">
-                <span>Discount ({discountPct}%)</span>
-                <span>-{formatMoney(discountValue, shop)}</span>
-              </div>
+              <>
+                <div className="flex justify-between text-emerald-600">
+                  <span>Discount ({discountPct}%)</span>
+                  <span>-{formatMoney(discountValue, shop)}</span>
+                </div>
+                <div className="flex justify-between text-slate-700 font-medium">
+                  <span>Offer Price</span>
+                  <span>{formatMoney(offerSubtotal, shop)}</span>
+                </div>
+              </>
             )}
             <div className="flex justify-between text-slate-500">
               <span>Tax ({taxRatePct}%)</span>

@@ -203,14 +203,20 @@ export default function Sales() {
             </div>
             <div className="border-t border-slate-100 p-5 space-y-1.5 text-sm">
               <div className="flex justify-between text-slate-500">
-                <span>Subtotal</span>
+                <span>Total Price</span>
                 <span>{formatMoney(selected.subtotal, shop)}</span>
               </div>
               {selected.discount > 0 && (
-                <div className="flex justify-between text-emerald-600">
-                  <span>Discount</span>
-                  <span>-{formatMoney(selected.discount, shop)}</span>
-                </div>
+                <>
+                  <div className="flex justify-between text-emerald-600">
+                    <span>Discount</span>
+                    <span>-{formatMoney(selected.discount, shop)}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-700 font-medium">
+                    <span>Offer Price</span>
+                    <span>{formatMoney(Math.max(selected.subtotal - selected.discount, 0), shop)}</span>
+                  </div>
+                </>
               )}
               <div className="flex justify-between text-slate-500">
                 <span>Tax</span>
