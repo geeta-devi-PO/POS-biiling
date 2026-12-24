@@ -9,6 +9,7 @@ export interface CheckoutPayload {
   discount: number;
   taxRate: number;
   paymentMethod: string;
+  currencySymbol?: string;
 }
 
 export function useProducts() {
@@ -71,12 +72,22 @@ export async function checkout(
     .single();
   if (billErr) throw billErr;
 
+  const symbol = payload.currencySymbol ?? '₹';
   const items = lines.map((l) => {
     const baseName = l.unitLabel ? `${l.name} (${l.unitLabel})` : l.name;
+    const hasOffer = Boolean(l.originalPrice && l.originalPrice > l.price);
+    const formattedActual = hasOffer
+      ? `${symbol}${l.originalPrice!.toLocaleString('en-IN', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`
+      : '';
     const productName =
-      !l.product && l.discountPct && l.discountPct > 0
-        ? `${baseName} (${l.discountPct}% off)`
-        : baseName;
+      hasOffer && l.discountPct && l.discountPct > 0
+        ? `${baseName} (Actual: ${formattedActual}, ${l.discountPct}% off)`
+        : hasOffer
+          ? `${baseName} (Actual: ${formattedActual})`
+          : baseName;
     return {
       bill_id: bill.id,
       product_id: l.product?.id ?? null,

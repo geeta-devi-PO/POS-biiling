@@ -186,11 +186,16 @@ export default function Sales() {
               ) : (
                 <div className="space-y-2 pt-2">
                   {items.map((item) => (
-                    <div key={item.id} className="flex justify-between text-sm">
-                      <span className="text-slate-600">
-                        {item.product_name} × {item.quantity}
+                    <div key={item.id} className="flex justify-between gap-2 text-sm">
+                      <div className="min-w-0">
+                        <p className="text-slate-700">{item.product_name}</p>
+                        <p className="text-xs text-slate-400">
+                          {item.quantity} × {formatMoney(item.unit_price, shop)}
+                        </p>
+                      </div>
+                      <span className="text-slate-900 shrink-0">
+                        {formatMoney(item.line_total, shop)}
                       </span>
-                      <span className="text-slate-900">{formatMoney(item.line_total, shop)}</span>
                     </div>
                   ))}
                 </div>

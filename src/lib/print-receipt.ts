@@ -24,7 +24,7 @@ export function printReceipt({ bill, items, shop }: PrintOptions) {
     .map(
       (item) => `
         <tr>
-          <td>${escapeHtml(item.product_name)}<span class="qty">&times; ${item.quantity}</span></td>
+          <td>${escapeHtml(item.product_name)}<span class="qty">${item.quantity} &times; ${money(item.unit_price)}</span></td>
           <td class="right">${money(item.line_total)}</td>
         </tr>`
     )

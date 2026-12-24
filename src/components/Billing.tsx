@@ -290,6 +290,7 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
         discount: discountValue,
         taxRate: taxRatePct / 100,
         paymentMethod,
+        currencySymbol: shop?.currency_symbol ?? '₹',
       };
       const bill = await checkout(cart, payload);
       setReceipt(bill);
@@ -356,16 +357,17 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
               <span>{receipt.payment_method}</span>
             </div>
             <div className="border-t border-dashed my-3" />
-            {(receipt as { bill_items?: { product_name: string; quantity: number; line_total: number }[] }).bill_items?.map(
-              (item, i) => (
-                <div key={i} className="flex justify-between">
-                  <span>
-                    {item.product_name} × {item.quantity}
-                  </span>
-                  <span>{formatMoney(item.line_total, shop)}</span>
+            {receipt.bill_items?.map((item, i) => (
+              <div key={i} className="flex justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-slate-900">{item.product_name}</p>
+                  <p className="text-xs text-slate-400">
+                    {item.quantity} × {formatMoney(item.unit_price, shop)}
+                  </p>
                 </div>
-              )
-            )}
+                <span className="shrink-0">{formatMoney(item.line_total, shop)}</span>
+              </div>
+            ))}
             <div className="border-t border-dashed my-3" />
             <div className="flex justify-between text-slate-500">
               <span>Subtotal</span>
