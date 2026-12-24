@@ -1,5 +1,7 @@
 export type ShopType = 'restaurant' | 'grocery' | 'garments' | 'general';
 
+export type ShopStatus = 'active' | 'hold' | 'revoked';
+
 export interface Product {
   id: string;
   shop_id: string | null;
@@ -58,5 +60,31 @@ export interface Shop {
   tax_rate: number;
   gst_number?: string | null;
   fssai_number?: string | null;
+  status?: ShopStatus;
+  status_reason?: string | null;
+  status_updated_at?: string | null;
   created_at: string;
+}
+
+export interface AdminShopSummary {
+  id: string;
+  owner_id: string;
+  owner_email: string | null;
+  name: string;
+  shop_type: string | null;
+  phone: string | null;
+  address: string | null;
+  gst_number: string | null;
+  fssai_number: string | null;
+  currency_code: string;
+  currency_symbol: string;
+  tax_rate: number;
+  status: ShopStatus;
+  status_reason: string | null;
+  status_updated_at: string | null;
+  created_at: string;
+  product_count: number;
+  bill_count: number;
+  total_revenue: number;
+  last_bill_at: string | null;
 }

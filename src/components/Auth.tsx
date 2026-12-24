@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Store } from 'lucide-react';
+import { ShieldCheck, Store } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { ShopType } from '@/lib/types';
 import { getShopPreset, SHOP_TYPE_LIST } from '@/lib/shop-presets';
 
-export default function Auth() {
+export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [shopType, setShopType] = useState<ShopType>('grocery');
   const [restaurantName, setRestaurantName] = useState('');
@@ -303,6 +303,18 @@ export default function Auth() {
           <p className="text-xs text-slate-400 text-center mt-4">
             Start with your own inventory — add products manually, from Excel, or from a menu photo.
           </p>
+        )}
+
+        {onOpenAdmin && (
+          <div className="mt-6 text-center">
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-700 transition-colors"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" /> BB Admin Portal
+            </button>
+          </div>
         )}
       </div>
     </div>

@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Ban,
   BarChart3,
   LayoutDashboard,
   LogOut,
   Package,
+  PauseCircle,
   Receipt,
+  RefreshCw,
   Settings as SettingsIcon,
   ShoppingCart,
   Store,
@@ -15,6 +18,8 @@ import { ShopContext, type ShopContextValue, type ShopUpdateValues } from '@/lib
 import { normalizeShopType } from '@/lib/shop-presets';
 import { mergeProductExtras } from '@/lib/product-extras';
 import Auth from '@/components/Auth';
+import AdminAuth from '@/components/AdminAuth';
+import AdminDashboard from '@/components/AdminDashboard';
 import Billing from '@/components/Billing';
 import Inventory from '@/components/Inventory';
 import Sales from '@/components/Sales';
@@ -81,9 +86,18 @@ function writeLocalShopExtras(shopId: string, values: Partial<LocalShopExtras>) 
   }
 }
 
+function isAdminPath(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/');
+}
+
 export default function App() {
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => isAdminPath());
   const [tab, setTab] = useState<Tab>('dashboard');
   const [session, setSession] = useState<boolean | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [adminCheckError, setAdminCheckError] = useState<string | null>(null);
   const [shop, setShop] = useState<Shop | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [bills, setBills] = useState<Bill[]>([]);
@@ -92,16 +106,34 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const dbShopColumnsRef = useRef<Set<string>>(new Set());
 
+  const navigateAdmin = useCallback((nextAdmin: boolean) => {
+    const targetPath = nextAdmin ? '/admin' : '/';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+    setAdminCheckError(null);
+    setIsAdminRoute(nextAdmin);
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => setIsAdminRoute(isAdminPath());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     supabase.auth.getSession().then(({ data }) => {
       setSession(!!data.session);
+      setUserEmail(data.session?.user?.email ?? null);
     });
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(!!session);
-      if (!session) {
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(!!nextSession);
+      setUserEmail(nextSession?.user?.email ?? null);
+      if (!nextSession) {
+        setIsAdmin(null);
         setShop(null);
         setProducts([]);
         setBills([]);
@@ -112,6 +144,31 @@ export default function App() {
     });
     return () => subscription.unsubscribe();
   }, []);
+
+  const verifyAdmin = useCallback(async () => {
+    setAdminCheckError(null);
+    const { data, error: rpcErr } = await supabase.rpc('is_current_user_admin');
+    if (rpcErr) {
+      setIsAdmin(false);
+      setAdminCheckError(
+        `Admin check failed: ${rpcErr.message}. Ensure the admin migration SQL has been run in Supabase.`
+      );
+      return;
+    }
+    if (!data) {
+      setIsAdmin(false);
+      await supabase.auth.signOut();
+      setAdminCheckError('Access denied. This account does not have BB.com Admin permissions.');
+      return;
+    }
+    setIsAdmin(true);
+  }, []);
+
+  useEffect(() => {
+    if (isSupabaseConfigured && isAdminRoute && session) {
+      void verifyAdmin();
+    }
+  }, [isAdminRoute, session, verifyAdmin]);
 
   const refreshShop = useCallback(async () => {
     const { data: shopId, error: rpcErr } = await supabase.rpc(
@@ -263,8 +320,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (isSupabaseConfigured && session) refreshShop();
-  }, [session, refreshShop]);
+    if (isSupabaseConfigured && !isAdminRoute && session) {
+      void refreshShop();
+    }
+  }, [isAdminRoute, session, refreshShop]);
 
   const refresh = useCallback(async () => {
     const [productsRes, billsRes] = await Promise.all([
@@ -283,8 +342,18 @@ export default function App() {
   }, [shop?.id]);
 
   useEffect(() => {
-    if (isSupabaseConfigured && session && !shopLoading) refresh();
-  }, [session, shopLoading, refresh]);
+    if (
+      isSupabaseConfigured &&
+      !isAdminRoute &&
+      session &&
+      !shopLoading &&
+      (!shop?.status || shop.status === 'active')
+    ) {
+      void refresh();
+    } else if (!shopLoading && shop?.status && shop.status !== 'active') {
+      setLoading(false);
+    }
+  }, [isAdminRoute, session, shopLoading, shop?.status, refresh]);
 
   const mutate = useCallback(
     async (action: () => Promise<void>): Promise<string | null> => {
@@ -325,6 +394,38 @@ export default function App() {
     );
   }
 
+  if (isAdminRoute) {
+    if (session === null || (session && isAdmin === null)) {
+      return (
+        <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+          <div className="flex items-center gap-3 text-slate-400">
+            <Store className="w-6 h-6 animate-pulse" />
+            <span>Loading BB Admin Portal...</span>
+          </div>
+        </div>
+      );
+    }
+    if (!session || !isAdmin) {
+      return (
+        <AdminAuth
+          initialError={adminCheckError}
+          onSuccess={() => {
+            setIsAdmin(true);
+            setAdminCheckError(null);
+          }}
+          onBackToPos={() => navigateAdmin(false)}
+        />
+      );
+    }
+    return (
+      <AdminDashboard
+        adminEmail={userEmail}
+        onOpenPos={() => navigateAdmin(false)}
+        onSignOut={signOut}
+      />
+    );
+  }
+
   if (session === null || (session && shopLoading)) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
@@ -337,7 +438,65 @@ export default function App() {
   }
 
   if (!session) {
-    return <Auth />;
+    return <Auth onOpenAdmin={() => navigateAdmin(true)} />;
+  }
+
+  if (shop?.status === 'hold' || shop?.status === 'revoked') {
+    const isRevoked = shop.status === 'revoked';
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-4">
+        <div className="flex-1 flex items-center justify-center">
+          <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-6 text-center space-y-4 shadow-sm">
+            <div
+              className={`mx-auto w-12 h-12 rounded-2xl flex items-center justify-center ${
+                isRevoked ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-600'
+              }`}
+            >
+              {isRevoked ? (
+                <Ban className="w-6 h-6" />
+              ) : (
+                <PauseCircle className="w-6 h-6" />
+              )}
+            </div>
+            <div>
+              <h1 className="text-lg font-semibold text-slate-900">
+                {isRevoked ? 'Shop Access Revoked' : 'Shop Account On Hold'}
+              </h1>
+              <p className="text-xs text-slate-500 mt-1">{shop.name}</p>
+            </div>
+            <p className="text-sm text-slate-600">
+              {isRevoked
+                ? 'Access to this POS account has been revoked by the BB.com administrator.'
+                : 'This POS account is temporarily on hold by the BB.com administrator.'}
+            </p>
+            {shop.status_reason && (
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                <span className="font-medium">Reason:</span> {shop.status_reason}
+              </div>
+            )}
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => void refreshShop()}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 inline-flex items-center justify-center gap-1.5"
+              >
+                <RefreshCw className="w-4 h-4" /> Refresh
+              </button>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                className="flex-1 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 inline-flex items-center justify-center gap-1.5"
+              >
+                <LogOut className="w-4 h-4" /> Sign Out
+              </button>
+            </div>
+          </div>
+        </div>
+        <footer className="text-center text-xs text-slate-400 py-3">
+          &copy; 2026 BB.com &mdash; All rights reserved by BB.com since 2026.
+        </footer>
+      </div>
+    );
   }
 
   const shopContext: ShopContextValue = { shop, loading: shopLoading, refreshShop, updateShop, signOut };
