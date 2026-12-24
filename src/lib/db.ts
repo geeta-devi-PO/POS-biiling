@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { Bill, CartLine, Product } from '@/lib/types';
-import { generateBillNumber } from '@/lib/utils';
+import { generateBillNumber, getBillSeriesPrefix } from '@/lib/utils';
 
 export interface CheckoutPayload {
   customerName: string;
@@ -51,15 +51,27 @@ export async function checkout(
   const tax = Math.round(taxable * payload.taxRate * 100) / 100;
   const total = Math.round((taxable + tax) * 100) / 100;
 
-  const { count, error: countErr } = await supabase
+  const now = new Date();
+  const seriesPrefix = getBillSeriesPrefix(now);
+  const { data: monthBills, error: listErr } = await supabase
     .from('bills')
-    .select('id', { count: 'exact', head: true });
-  if (countErr) throw countErr;
+    .select('bill_number')
+    .like('bill_number', `${seriesPrefix}%`);
+  if (listErr) throw listErr;
+
+  let maxSeq = 0;
+  for (const row of monthBills ?? []) {
+    const numPart = String(row.bill_number ?? '').slice(seriesPrefix.length);
+    const parsed = parseInt(numPart, 10);
+    if (!Number.isNaN(parsed) && parsed > maxSeq) {
+      maxSeq = parsed;
+    }
+  }
 
   const { data: bill, error: billErr } = await supabase
     .from('bills')
     .insert({
-      bill_number: generateBillNumber(count ?? 0),
+      bill_number: generateBillNumber(maxSeq, now),
       customer_name: payload.customerName.trim() || 'Walk-in',
       customer_phone: payload.customerPhone.trim() || null,
       subtotal,
@@ -78,9 +90,9 @@ export async function checkout(
     const hasOffer = Boolean(l.originalPrice && l.originalPrice > l.price);
     const formattedActual = hasOffer
       ? `${symbol}${l.originalPrice!.toLocaleString('en-IN', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })}`
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`
       : '';
     const productName =
       hasOffer && l.discountPct && l.discountPct > 0
