@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Printer, Receipt, X } from 'lucide-react';
+import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { AlertCircle, ChevronDown, FileCheck2, Printer, Receipt, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { Bill, BillItem } from '@/lib/types';
-import { printReceipt } from '@/lib/print-receipt';
+import { printGstInvoice, printReceipt } from '@/lib/print-receipt';
 import { formatDate } from '@/lib/utils';
 import { formatMoney, useShop } from '@/lib/shop-context';
 
@@ -14,6 +14,53 @@ export default function Sales() {
   const [selected, setSelected] = useState<Bill | null>(null);
   const [items, setItems] = useState<BillItem[]>([]);
   const [loadingItems, setLoadingItems] = useState(false);
+
+  const gstDialogRef = useRef<HTMLDialogElement | null>(null);
+  const gstTitleId = useId();
+  const fieldPrefix = useId();
+  const [gstSupplyType, setGstSupplyType] = useState<'intra' | 'inter'>('intra');
+  const [buyerName, setBuyerName] = useState('');
+  const [buyerGstin, setBuyerGstin] = useState('');
+  const [buyerPhone, setBuyerPhone] = useState('');
+  const [buyerAddress, setBuyerAddress] = useState('');
+  const [placeOfSupply, setPlaceOfSupply] = useState('');
+  const [hsnCode, setHsnCode] = useState('');
+  const [auditNote, setAuditNote] = useState('');
+
+  function openGstDialog(bill: Bill) {
+    setGstSupplyType('intra');
+    setBuyerName(bill.customer_name || 'Walk-in Customer');
+    setBuyerGstin('');
+    setBuyerPhone(bill.customer_phone ?? '');
+    setBuyerAddress('');
+    setPlaceOfSupply('');
+    setHsnCode('');
+    setAuditNote('');
+    gstDialogRef.current?.showModal();
+  }
+
+  function closeGstDialog() {
+    gstDialogRef.current?.close();
+  }
+
+  function handleGenerateGstBill(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!selected) return;
+    printGstInvoice({
+      bill: selected,
+      items,
+      shop,
+      supplyType: gstSupplyType,
+      buyerName,
+      buyerGstin: buyerGstin.trim().toUpperCase(),
+      buyerPhone,
+      buyerAddress,
+      placeOfSupply,
+      hsnCode,
+      auditNote,
+    });
+    closeGstDialog();
+  }
 
   useEffect(() => {
     (async () => {
@@ -226,17 +273,309 @@ export default function Sales() {
                 <span>Total</span>
                 <span>{formatMoney(selected.total, shop)}</span>
               </div>
-              <button
-                onClick={() => printReceipt({ bill: selected, items, shop })}
-                disabled={loadingItems}
-                className="w-full mt-2 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
-              >
-                <Printer className="w-4 h-4" /> Print Bill
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-2">
+                <button
+                  type="button"
+                  onClick={() => printReceipt({ bill: selected, items, shop })}
+                  disabled={loadingItems}
+                  className="w-full py-2.5 px-3 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
+                >
+                  <Printer className="w-4 h-4" /> Print Bill
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openGstDialog(selected)}
+                  disabled={loadingItems}
+                  className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
+                >
+                  <FileCheck2 className="w-4 h-4" /> GST Bill (CA Audit)
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
+
+      <dialog
+        ref={gstDialogRef}
+        aria-labelledby={gstTitleId}
+        {...({ closedby: 'any' } as Record<string, string>)}
+        className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-slate-950/60"
+      >
+        {selected && (
+          <form onSubmit={handleGenerateGstBill} className="flex flex-col max-h-[90vh]">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 text-white rounded-t-2xl">
+              <div>
+                <h1 id={gstTitleId} className="text-base font-semibold">
+                  Generate GST Tax Invoice (CA Audit)
+                </h1>
+                <p className="text-xs text-slate-300 mt-0.5">
+                  Bill {selected.bill_number} &middot; Total {formatMoney(selected.total, shop)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeGstDialog}
+                aria-label="Close GST bill dialog"
+                className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 overflow-y-auto">
+              {!shop?.gst_number && (
+                <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Your shop GSTIN is not set yet. You can still generate this GST audit invoice now, and add your GSTIN under <strong>Settings &rarr; Tax &amp; License Registrations</strong> for future invoices.
+                  </span>
+                </div>
+              )}
+
+              <fieldset className="space-y-2">
+                <legend className="block text-xs font-medium text-slate-600">
+                  GST Supply Type
+                </legend>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <label
+                    htmlFor={`${fieldPrefix}-intra`}
+                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs cursor-pointer transition-colors ${
+                      gstSupplyType === 'intra'
+                        ? 'border-emerald-500 bg-emerald-50/70 text-slate-900 font-medium'
+                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                    }`}
+                  >
+                    <input
+                      id={`${fieldPrefix}-intra`}
+                      type="radio"
+                      name="gst_supply_type"
+                      value="intra"
+                      checked={gstSupplyType === 'intra'}
+                      onChange={() => setGstSupplyType('intra')}
+                      className="accent-emerald-600"
+                    />
+                    <span>Intra-State (CGST + SGST)</span>
+                  </label>
+                  <label
+                    htmlFor={`${fieldPrefix}-inter`}
+                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs cursor-pointer transition-colors ${
+                      gstSupplyType === 'inter'
+                        ? 'border-emerald-500 bg-emerald-50/70 text-slate-900 font-medium'
+                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                    }`}
+                  >
+                    <input
+                      id={`${fieldPrefix}-inter`}
+                      type="radio"
+                      name="gst_supply_type"
+                      value="inter"
+                      checked={gstSupplyType === 'inter'}
+                      onChange={() => setGstSupplyType('inter')}
+                      className="accent-emerald-600"
+                    />
+                    <span>Inter-State (IGST)</span>
+                  </label>
+                </div>
+              </fieldset>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor={`${fieldPrefix}-buyer-name`}
+                    className="block text-xs font-medium text-slate-500 mb-1"
+                  >
+                    Buyer / Party Name
+                  </label>
+                  <input
+                    id={`${fieldPrefix}-buyer-name`}
+                    name="buyer_name"
+                    type="text"
+                    required
+                    value={buyerName}
+                    onChange={(e) => setBuyerName(e.target.value)}
+                    placeholder="Party or customer name"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor={`${fieldPrefix}-buyer-gstin`}
+                    className="block text-xs font-medium text-slate-500 mb-1"
+                  >
+                    Buyer GSTIN (optional, for B2B audit)
+                  </label>
+                  <input
+                    id={`${fieldPrefix}-buyer-gstin`}
+                    name="buyer_gstin"
+                    type="text"
+                    maxLength={15}
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    value={buyerGstin}
+                    onChange={(e) => setBuyerGstin(e.target.value.toUpperCase())}
+                    placeholder="e.g. 27ABCDE1234F1Z5"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor={`${fieldPrefix}-buyer-phone`}
+                    className="block text-xs font-medium text-slate-500 mb-1"
+                  >
+                    Buyer Mobile (optional)
+                  </label>
+                  <input
+                    id={`${fieldPrefix}-buyer-phone`}
+                    name="buyer_phone"
+                    type="tel"
+                    inputMode="tel"
+                    value={buyerPhone}
+                    onChange={(e) => setBuyerPhone(e.target.value)}
+                    placeholder="e.g. +91 98765 43210"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor={`${fieldPrefix}-pos`}
+                    className="block text-xs font-medium text-slate-500 mb-1"
+                  >
+                    Place of Supply / State (optional)
+                  </label>
+                  <input
+                    id={`${fieldPrefix}-pos`}
+                    name="place_of_supply"
+                    type="text"
+                    value={placeOfSupply}
+                    onChange={(e) => setPlaceOfSupply(e.target.value)}
+                    placeholder="e.g. Maharashtra (27)"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor={`${fieldPrefix}-hsn`}
+                    className="block text-xs font-medium text-slate-500 mb-1"
+                  >
+                    HSN / SAC Code (optional)
+                  </label>
+                  <input
+                    id={`${fieldPrefix}-hsn`}
+                    name="hsn_code"
+                    type="text"
+                    inputMode="numeric"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={hsnCode}
+                    onChange={(e) => setHsnCode(e.target.value)}
+                    placeholder="e.g. 6205 or 9963"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor={`${fieldPrefix}-audit-note`}
+                    className="block text-xs font-medium text-slate-500 mb-1"
+                  >
+                    CA Audit Note / Remarks (optional)
+                  </label>
+                  <input
+                    id={`${fieldPrefix}-audit-note`}
+                    name="audit_note"
+                    type="text"
+                    value={auditNote}
+                    onChange={(e) => setAuditNote(e.target.value)}
+                    placeholder="e.g. FY 2026-27 Q3 Filing"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor={`${fieldPrefix}-buyer-address`}
+                  className="block text-xs font-medium text-slate-500 mb-1"
+                >
+                  Buyer Address (optional)
+                </label>
+                <textarea
+                  id={`${fieldPrefix}-buyer-address`}
+                  name="buyer_address"
+                  rows={2}
+                  value={buyerAddress}
+                  onChange={(e) => setBuyerAddress(e.target.value)}
+                  placeholder="Billing address for B2B / audit record"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                />
+              </div>
+
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs space-y-1.5">
+                <div className="flex justify-between text-slate-600">
+                  <span>Taxable Value (after discount)</span>
+                  <span className="font-medium text-slate-900">
+                    {formatMoney(Math.max(selected.subtotal - selected.discount, 0), shop)}
+                  </span>
+                </div>
+                {gstSupplyType === 'intra' ? (
+                  <>
+                    <div className="flex justify-between text-slate-600">
+                      <span>CGST (50% of GST)</span>
+                      <span className="font-medium text-slate-900">
+                        {formatMoney(Math.round((selected.tax / 2) * 100) / 100, shop)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>SGST (50% of GST)</span>
+                      <span className="font-medium text-slate-900">
+                        {formatMoney(
+                          Math.round((selected.tax - Math.round((selected.tax / 2) * 100) / 100) * 100) / 100,
+                          shop
+                        )}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex justify-between text-slate-600">
+                    <span>IGST (100% of GST)</span>
+                    <span className="font-medium text-slate-900">
+                      {formatMoney(selected.tax, shop)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between font-semibold text-slate-900 pt-1 border-t border-slate-200">
+                  <span>Reconciled Invoice Total</span>
+                  <span>{formatMoney(selected.total, shop)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 px-5 py-4 border-t border-slate-100 bg-slate-50/60 rounded-b-2xl">
+              <button
+                type="button"
+                onClick={closeGstDialog}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-600 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700"
+              >
+                <FileCheck2 className="w-4 h-4" />
+                Generate &amp; Print / Save PDF
+              </button>
+            </div>
+          </form>
+        )}
+      </dialog>
 
       {error && (
         <div className="p-3 rounded-lg bg-red-50 text-red-600 text-sm">{error}</div>

@@ -7,6 +7,20 @@ interface PrintOptions {
   shop: Shop | null;
 }
 
+export interface GstInvoiceOptions {
+  bill: Bill;
+  items: BillItem[];
+  shop: Shop | null;
+  supplyType: 'intra' | 'inter';
+  buyerName: string;
+  buyerGstin: string;
+  buyerPhone: string;
+  buyerAddress: string;
+  placeOfSupply: string;
+  hsnCode: string;
+  auditNote: string;
+}
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -15,8 +29,79 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function round2(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+const ONES = [
+  '',
+  'One',
+  'Two',
+  'Three',
+  'Four',
+  'Five',
+  'Six',
+  'Seven',
+  'Eight',
+  'Nine',
+  'Ten',
+  'Eleven',
+  'Twelve',
+  'Thirteen',
+  'Fourteen',
+  'Fifteen',
+  'Sixteen',
+  'Seventeen',
+  'Eighteen',
+  'Nineteen',
+];
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+function twoDigitsToWords(n: number): string {
+  if (n < 20) return ONES[n] ?? '';
+  const t = TENS[Math.floor(n / 10)] ?? '';
+  const o = ONES[n % 10] ?? '';
+  return o ? `${t} ${o}` : t;
+}
+
+function threeDigitsToWords(n: number): string {
+  const h = Math.floor(n / 100);
+  const rem = n % 100;
+  const parts: string[] = [];
+  if (h > 0) parts.push(`${ONES[h]} Hundred`);
+  if (rem > 0) parts.push(twoDigitsToWords(rem));
+  return parts.join(' ');
+}
+
+function indianIntToWords(num: number): string {
+  if (num <= 0) return 'Zero';
+  const crore = Math.floor(num / 10000000);
+  const lakh = Math.floor((num % 10000000) / 100000);
+  const thousand = Math.floor((num % 100000) / 1000);
+  const rest = num % 1000;
+  const parts: string[] = [];
+  if (crore > 0) parts.push(`${indianIntToWords(crore)} Crore`);
+  if (lakh > 0) parts.push(`${twoDigitsToWords(lakh)} Lakh`);
+  if (thousand > 0) parts.push(`${twoDigitsToWords(thousand)} Thousand`);
+  if (rest > 0) parts.push(threeDigitsToWords(rest));
+  return parts.join(' ').trim();
+}
+
+function formatAmountInWords(amount: number, currencyCode: string): string {
+  const clean = round2(Math.max(amount, 0));
+  const whole = Math.floor(clean);
+  const fraction = Math.round((clean - whole) * 100);
+  const code = (currencyCode || 'INR').toUpperCase();
+  const unitName = code === 'INR' ? 'Rupees' : code;
+  const subUnit = code === 'INR' ? 'Paise' : 'Cents';
+  const wholeWords = indianIntToWords(whole);
+  if (fraction > 0) {
+    return `${unitName} ${wholeWords} and ${twoDigitsToWords(fraction)} ${subUnit} Only`;
+  }
+  return `${unitName} ${wholeWords} Only`;
+}
+
 export function printReceipt({ bill, items, shop }: PrintOptions) {
-  const symbol = shop?.currency_symbol ?? '₹';
   const money = (v: number) => formatMoney(v, shop);
   const taxRatePct = shop?.tax_rate ?? 5;
 
@@ -103,4 +188,456 @@ export function printReceipt({ bill, items, shop }: PrintOptions) {
   win.document.close();
   win.focus();
   win.print();
+}
+
+export function printGstInvoice({
+  bill,
+  items,
+  shop,
+  supplyType,
+  buyerName,
+  buyerGstin,
+  buyerPhone,
+  buyerAddress,
+  placeOfSupply,
+  hsnCode,
+  auditNote,
+}: GstInvoiceOptions) {
+  const money = (v: number) => formatMoney(v, shop);
+  const grossSubtotal = round2(bill.subtotal);
+  const discountAmt = round2(Math.max(bill.discount, 0));
+  const taxableTotal = round2(Math.max(grossSubtotal - discountAmt, 0));
+  const taxTotal = round2(Math.max(bill.tax, 0));
+  const grandTotal = round2(bill.total);
+  const roundOff = round2(grandTotal - round2(taxableTotal + taxTotal));
+  const effectiveTaxRate =
+    taxableTotal > 0 && taxTotal > 0 ? round2((taxTotal / taxableTotal) * 100) : 0;
+  const halfRate = round2(effectiveTaxRate / 2);
+
+  const cgstTotal = supplyType === 'intra' ? round2(taxTotal / 2) : 0;
+  const sgstTotal = supplyType === 'intra' ? round2(taxTotal - cgstTotal) : 0;
+  const igstTotal = supplyType === 'inter' ? taxTotal : 0;
+
+  const normalizedItems: BillItem[] =
+    items.length > 0
+      ? items
+      : [
+          {
+            product_id: null,
+            product_name: `Consolidated Sale (${bill.bill_number})`,
+            quantity: 1,
+            unit_price: grossSubtotal,
+            line_total: grossSubtotal,
+          },
+        ];
+
+  const rawItemsSum = normalizedItems.reduce((sum, it) => sum + Number(it.line_total || 0), 0);
+  let allocatedGross = 0;
+  let allocatedTaxable = 0;
+  let allocatedTax = 0;
+
+  const lineRowsHtml = normalizedItems
+    .map((item, idx) => {
+      const isLast = idx === normalizedItems.length - 1;
+      const share =
+        rawItemsSum > 0 ? Number(item.line_total || 0) / rawItemsSum : 1 / normalizedItems.length;
+      const lineGross = isLast
+        ? round2(grossSubtotal - allocatedGross)
+        : round2(grossSubtotal * share);
+      const lineTaxable = isLast
+        ? round2(taxableTotal - allocatedTaxable)
+        : round2(taxableTotal * share);
+      const lineTax = isLast ? round2(taxTotal - allocatedTax) : round2(taxTotal * share);
+      const lineDiscount = round2(Math.max(lineGross - lineTaxable, 0));
+      allocatedGross = round2(allocatedGross + lineGross);
+      allocatedTaxable = round2(allocatedTaxable + lineTaxable);
+      allocatedTax = round2(allocatedTax + lineTax);
+
+      const lineCgst = supplyType === 'intra' ? round2(lineTax / 2) : 0;
+      const lineSgst = supplyType === 'intra' ? round2(lineTax - lineCgst) : 0;
+      const lineIgst = supplyType === 'inter' ? lineTax : 0;
+      const lineTotal = round2(lineTaxable + lineTax);
+
+      const taxCells =
+        supplyType === 'intra'
+          ? `<td class="num">${money(lineCgst)}<span class="sub-rate">${halfRate}%</span></td>
+             <td class="num">${money(lineSgst)}<span class="sub-rate">${halfRate}%</span></td>`
+          : `<td class="num">${money(lineIgst)}<span class="sub-rate">${effectiveTaxRate}%</span></td>`;
+
+      return `
+        <tr>
+          <td class="center">${idx + 1}</td>
+          <td><strong>${escapeHtml(item.product_name)}</strong></td>
+          <td class="center mono">${escapeHtml(hsnCode.trim() || '—')}</td>
+          <td class="num">${item.quantity}</td>
+          <td class="num">${money(item.unit_price)}</td>
+          <td class="num">${lineDiscount > 0 ? `-${money(lineDiscount)}` : '—'}</td>
+          <td class="num">${money(lineTaxable)}</td>
+          ${taxCells}
+          <td class="num strong">${money(lineTotal)}</td>
+        </tr>`;
+    })
+    .join('');
+
+  const taxHeaders =
+    supplyType === 'intra'
+      ? `<th class="num">CGST</th><th class="num">SGST</th>`
+      : `<th class="num">IGST</th>`;
+
+  const taxBreakdownSummary =
+    supplyType === 'intra'
+      ? `<tr>
+          <td class="mono">${escapeHtml(hsnCode.trim() || 'All Items')}</td>
+          <td class="num">${money(taxableTotal)}</td>
+          <td class="num">${halfRate}%</td>
+          <td class="num">${money(cgstTotal)}</td>
+          <td class="num">${halfRate}%</td>
+          <td class="num">${money(sgstTotal)}</td>
+          <td class="num strong">${money(taxTotal)}</td>
+        </tr>`
+      : `<tr>
+          <td class="mono">${escapeHtml(hsnCode.trim() || 'All Items')}</td>
+          <td class="num">${money(taxableTotal)}</td>
+          <td class="num">${effectiveTaxRate}%</td>
+          <td class="num">${money(igstTotal)}</td>
+          <td class="num strong">${money(taxTotal)}</td>
+        </tr>`;
+
+  const taxSlabTableHead =
+    supplyType === 'intra'
+      ? `<tr>
+          <th>HSN / SAC</th>
+          <th class="num">Taxable Value</th>
+          <th class="num">CGST Rate</th>
+          <th class="num">CGST Amount</th>
+          <th class="num">SGST Rate</th>
+          <th class="num">SGST Amount</th>
+          <th class="num">Total Tax</th>
+        </tr>`
+      : `<tr>
+          <th>HSN / SAC</th>
+          <th class="num">Taxable Value</th>
+          <th class="num">IGST Rate</th>
+          <th class="num">IGST Amount</th>
+          <th class="num">Total Tax</th>
+        </tr>`;
+
+  const amountWords = formatAmountInWords(grandTotal, shop?.currency_code ?? 'INR');
+  const invoiceDate = new Date(bill.created_at).toLocaleString('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>GST Tax Invoice - ${escapeHtml(bill.bill_number)}</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+    color: #0f172a;
+    background: #f1f5f9;
+    padding: 20px;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .toolbar {
+    max-width: 210mm;
+    margin: 0 auto 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #0f172a;
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 10px;
+  }
+  .toolbar-actions { display: flex; gap: 8px; }
+  .btn {
+    border: 0;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-primary { background: #10b981; color: #022c22; }
+  .btn-secondary { background: #334155; color: #f8fafc; }
+  .sheet {
+    max-width: 210mm;
+    margin: 0 auto;
+    background: #fff;
+    border: 1.5px solid #0f172a;
+    padding: 12mm;
+  }
+  .header-band {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid #0f172a;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+  }
+  .doc-title {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #0f172a;
+  }
+  .doc-sub {
+    font-size: 10px;
+    color: #475569;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-top: 2px;
+  }
+  .audit-badge {
+    border: 1px solid #0f172a;
+    padding: 4px 10px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid #cbd5e1;
+    margin-bottom: 10px;
+  }
+  .box {
+    padding: 10px 12px;
+  }
+  .box + .box {
+    border-left: 1px solid #cbd5e1;
+  }
+  .box-label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #475569;
+    margin-bottom: 4px;
+  }
+  .shop-name { font-size: 15px; font-weight: 700; margin-bottom: 3px; }
+  .kv { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 3px; }
+  .kv span:first-child { color: #475569; }
+  .kv span:last-child { font-weight: 600; text-align: right; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 10px;
+  }
+  th, td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 7px;
+    vertical-align: top;
+  }
+  th {
+    background: #f8fafc;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #334155;
+    text-align: left;
+  }
+  .center { text-align: center; }
+  .num { text-align: right; white-space: nowrap; }
+  .strong { font-weight: 700; }
+  .sub-rate { display: block; font-size: 9px; color: #64748b; }
+  .summary-wrap {
+    display: grid;
+    grid-template-columns: 1.25fr 0.95fr;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .words-box {
+    border: 1px solid #cbd5e1;
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .totals-table { margin-bottom: 0; }
+  .totals-table td { padding: 5px 8px; }
+  .grand-row td {
+    background: #0f172a;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .footer-grid {
+    display: grid;
+    grid-template-columns: 1.3fr 0.7fr;
+    border: 1px solid #cbd5e1;
+    margin-top: 8px;
+  }
+  .sign-box {
+    border-left: 1px solid #cbd5e1;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 78px;
+    text-align: right;
+  }
+  .copyright {
+    text-align: center;
+    font-size: 10px;
+    color: #64748b;
+    margin-top: 10px;
+  }
+  @page { size: A4; margin: 10mm; }
+  @media print {
+    body { background: #fff; padding: 0; }
+    .toolbar { display: none !important; }
+    .sheet { border: 1.5px solid #0f172a; max-width: none; width: 100%; }
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <div>
+      <strong>GST Tax Invoice (CA Audit Ready)</strong>
+      <span style="margin-left:10px;font-size:11px;color:#94a3b8;">${escapeHtml(bill.bill_number)}</span>
+    </div>
+    <div class="toolbar-actions">
+      <button type="button" class="btn btn-primary" onclick="window.print()">Print / Save PDF</button>
+      <button type="button" class="btn btn-secondary" onclick="window.close()">Close</button>
+    </div>
+  </div>
+
+  <div class="sheet">
+    <div class="header-band">
+      <div>
+        <div class="doc-title">TAX INVOICE</div>
+        <div class="doc-sub">Original for Recipient &middot; CA / GST Audit Copy</div>
+      </div>
+      <div class="audit-badge">
+        ${supplyType === 'intra' ? 'Intra-State (CGST + SGST)' : 'Inter-State (IGST)'}
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="box">
+        <div class="box-label">Supplier Details</div>
+        <div class="shop-name">${escapeHtml(shop?.name ?? 'My Shop')}</div>
+        ${shop?.address ? `<p>${escapeHtml(shop.address)}</p>` : ''}
+        ${shop?.phone ? `<p>Mobile: ${escapeHtml(shop.phone)}</p>` : ''}
+        <p style="margin-top:4px;"><strong>GSTIN:</strong> <span class="mono">${escapeHtml(shop?.gst_number || 'Not Provided (Update in Settings)')}</span></p>
+        ${shop?.fssai_number ? `<p><strong>FSSAI:</strong> <span class="mono">${escapeHtml(shop.fssai_number)}</span></p>` : ''}
+      </div>
+      <div class="box">
+        <div class="box-label">Invoice &amp; Audit Metadata</div>
+        <div class="kv"><span>Invoice No.</span><span class="mono">${escapeHtml(bill.bill_number)}</span></div>
+        <div class="kv"><span>Invoice Date</span><span>${escapeHtml(invoiceDate)}</span></div>
+        <div class="kv"><span>Payment Mode</span><span>${escapeHtml(bill.payment_method)}</span></div>
+        <div class="kv"><span>Supply Type</span><span>${supplyType === 'intra' ? 'Intra-State' : 'Inter-State'}</span></div>
+        ${placeOfSupply.trim() ? `<div class="kv"><span>Place of Supply</span><span>${escapeHtml(placeOfSupply.trim())}</span></div>` : ''}
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="box">
+        <div class="box-label">Billed To / Buyer Details</div>
+        <div class="shop-name" style="font-size:13px;">${escapeHtml(buyerName.trim() || bill.customer_name || 'Walk-in Customer')}</div>
+        ${buyerAddress.trim() ? `<p>${escapeHtml(buyerAddress.trim())}</p>` : ''}
+        ${buyerPhone.trim() ? `<p>Mobile: ${escapeHtml(buyerPhone.trim())}</p>` : ''}
+        <p style="margin-top:3px;"><strong>Buyer GSTIN:</strong> <span class="mono">${escapeHtml(buyerGstin.trim() || 'Unregistered / B2C')}</span></p>
+      </div>
+      <div class="box">
+        <div class="box-label">Audit Reference / Notes</div>
+        <p>${escapeHtml(auditNote.trim() || 'Generated from recorded POS bill totals for CA and GST compliance audit.')}</p>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th class="center" style="width:34px;">Sr.</th>
+          <th>Item Description</th>
+          <th class="center" style="width:76px;">HSN/SAC</th>
+          <th class="num" style="width:48px;">Qty</th>
+          <th class="num">Rate</th>
+          <th class="num">Discount</th>
+          <th class="num">Taxable Amt</th>
+          ${taxHeaders}
+          <th class="num">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${lineRowsHtml}
+      </tbody>
+    </table>
+
+    <div class="summary-wrap">
+      <div class="words-box">
+        <div>
+          <div class="box-label">Total Invoice Value (In Words)</div>
+          <p class="strong">${escapeHtml(amountWords)}</p>
+        </div>
+        <div>
+          <div class="box-label">Tax Summary (Rate-Wise Reconciliation)</div>
+          <table style="margin-bottom:0;">
+            <thead>${taxSlabTableHead}</thead>
+            <tbody>${taxBreakdownSummary}</tbody>
+          </table>
+        </div>
+      </div>
+
+      <table class="totals-table">
+        <tbody>
+          <tr><td>Gross Amount</td><td class="num">${money(grossSubtotal)}</td></tr>
+          ${discountAmt > 0 ? `<tr><td>Less: Discount</td><td class="num">-${money(discountAmt)}</td></tr>` : ''}
+          <tr><td class="strong">Taxable Value</td><td class="num strong">${money(taxableTotal)}</td></tr>
+          ${
+            supplyType === 'intra'
+              ? `<tr><td>CGST @ ${halfRate}%</td><td class="num">${money(cgstTotal)}</td></tr>
+                 <tr><td>SGST @ ${halfRate}%</td><td class="num">${money(sgstTotal)}</td></tr>`
+              : `<tr><td>IGST @ ${effectiveTaxRate}%</td><td class="num">${money(igstTotal)}</td></tr>`
+          }
+          ${Math.abs(roundOff) >= 0.01 ? `<tr><td>Round Off</td><td class="num">${roundOff > 0 ? '+' : ''}${money(roundOff)}</td></tr>` : ''}
+          <tr class="grand-row"><td>Total Invoice Value</td><td class="num">${money(grandTotal)}</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="footer-grid">
+      <div class="box">
+        <div class="box-label">Declaration</div>
+        <p style="font-size:11px;color:#334155;">
+          We declare that this invoice shows the actual price of the goods/services described and that all particulars are true and correct as per books of account.
+        </p>
+      </div>
+      <div class="sign-box">
+        <span style="font-size:11px;font-weight:600;">For ${escapeHtml(shop?.name ?? 'My Shop')}</span>
+        <span style="font-size:11px;color:#475569;border-top:1px solid #cbd5e1;padding-top:4px;">Authorised Signatory</span>
+      </div>
+    </div>
+
+    <p class="copyright">
+      Generated via Business Buddy POS &middot; All rights reserved by BB.com since 2026.
+    </p>
+  </div>
+
+  <script>
+    window.addEventListener('load', () => {
+      setTimeout(() => { window.print(); }, 150);
+    });
+  </script>
+</body>
+</html>`;
+
+  const win = window.open('', '_blank', 'width=940,height=820');
+  if (!win) {
+    alert('Please allow pop-ups to generate and print the GST invoice.');
+    return;
+  }
+  win.document.write(html);
+  win.document.close();
+  win.focus();
 }
