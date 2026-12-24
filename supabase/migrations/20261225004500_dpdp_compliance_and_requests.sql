@@ -326,3 +326,4 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION public.admin_resolve_dpdp_request(uuid, text, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_resolve_dpdp_request(uuid, text, text) TO authenticated;
+

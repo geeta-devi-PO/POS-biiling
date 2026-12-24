@@ -1,13 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   FileEdit,
+  Mic,
+  MicOff,
   Minus,
   Package,
   Plus,
   Printer,
+  RotateCcw,
   Search,
   ShoppingCart,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -15,6 +19,52 @@ import type { Bill, CartLine, Product } from '@/lib/types';
 import { useShop, formatMoney } from '@/lib/shop-context';
 import { printReceipt } from '@/lib/print-receipt';
 import { checkout, type CheckoutPayload } from '@/lib/db';
+import { parseVoiceBillCommand } from '@/lib/voice-bill-parser';
+
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  0: SpeechRecognitionAlternativeLike;
+}
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+interface SpeechRecognitionErrorEventLike {
+  error: string;
+}
+interface SpeechRecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((ev: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
+
+const VOICE_EXAMPLES = [
+  '2 Cotton Kurta 500',
+  'Designer Saree 2000 offer 1600',
+  '3 Shirts 600 10% discount',
+  '2 Jeans 1200 and 1 T-Shirt 400',
+  'Customer Rahul mobile 9876543210',
+  'Payment UPI',
+];
 
 interface BillingProps {
   products: Product[];
@@ -51,6 +101,26 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
   const [customDiscountPct, setCustomDiscountPct] = useState('');
   const [customLastEdited, setCustomLastEdited] = useState<'offer' | 'discount' | null>(null);
   const [customError, setCustomError] = useState<string | null>(null);
+
+  // Voice command custom bill state
+  const speechSupported = useMemo(() => getSpeechRecognitionCtor() !== null, []);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const voiceHandlerRef = useRef<(transcript: string) => void>(() => {});
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceLang, setVoiceLang] = useState<'en-IN' | 'en-US' | 'en-GB'>('en-IN');
+  const [voiceInput, setVoiceInput] = useState('');
+  const [interimTranscript, setInterimTranscript] = useState('');
+  const [voiceStatus, setVoiceStatus] = useState<string | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [lastVoiceLineIds, setLastVoiceLineIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.abort();
+      recognitionRef.current = null;
+    };
+  }, []);
 
   const taxRatePct = shop?.tax_rate ?? 5;
 
@@ -324,12 +394,194 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
       setCustomerName('');
       setCustomerPhone('');
       setPaymentMethod('Cash');
+      setLastVoiceLineIds([]);
       onSaleComplete();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Checkout failed. Please try again.');
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function applyVoiceCommand(rawText: string) {
+    const clean = rawText.trim();
+    if (!clean) return;
+    setVoiceError(null);
+    const parsed = parseVoiceBillCommand(clean);
+    const summaryParts: string[] = [];
+
+    if (parsed.items.length > 0) {
+      const addedLines: CartLine[] = parsed.items.map((item, idx) => {
+        const unitPrice = item.offerPrice !== undefined ? item.offerPrice : item.price;
+        return {
+          id: `voice-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          product: null,
+          name: item.name,
+          price: unitPrice,
+          originalPrice: item.price > unitPrice ? item.price : undefined,
+          discountPct:
+            item.discountPct && item.discountPct > 0 ? item.discountPct : undefined,
+          quantity: item.quantity,
+          maxStock: null,
+        };
+      });
+      setCart((prev) => [...prev, ...addedLines]);
+      setLastVoiceLineIds(addedLines.map((l) => l.id));
+      setError(null);
+      summaryParts.push(
+        `Added ${addedLines
+          .map((l) => `${l.quantity} × ${l.name} (${formatMoney(l.price, shop)})`)
+          .join(', ')}`
+      );
+    }
+
+    if (parsed.partialItem) {
+      if (parsed.partialItem.name) setCustomName(parsed.partialItem.name);
+      if (parsed.partialItem.quantity) setCustomQty(String(parsed.partialItem.quantity));
+      if (parsed.partialItem.price !== undefined) {
+        handleCustomPriceChange(String(parsed.partialItem.price));
+      }
+      if (parsed.partialItem.offerPrice !== undefined) {
+        handleCustomOfferChange(String(parsed.partialItem.offerPrice));
+      } else if (parsed.partialItem.discountPct !== undefined) {
+        handleCustomDiscountChange(String(parsed.partialItem.discountPct));
+      }
+      summaryParts.push(
+        parsed.partialItem.price === undefined
+          ? `Filled "${parsed.partialItem.name || 'item'}" in form — add price`
+          : 'Filled item form — review and add'
+      );
+    }
+
+    if (parsed.customerName) {
+      setCustomerName(parsed.customerName);
+      summaryParts.push(`Customer: ${parsed.customerName}`);
+    }
+    if (parsed.customerPhone) {
+      setCustomerPhone(parsed.customerPhone);
+      summaryParts.push(`Phone: ${parsed.customerPhone}`);
+    }
+    if (parsed.paymentMethod) {
+      setPaymentMethod(parsed.paymentMethod);
+      summaryParts.push(`Payment: ${parsed.paymentMethod}`);
+    }
+    if (parsed.billOfferPrice !== undefined) {
+      setBillLastEdited('offer');
+      setBillOfferPrice(String(parsed.billOfferPrice));
+      summaryParts.push(`Bill offer: ${formatMoney(parsed.billOfferPrice, shop)}`);
+    } else if (parsed.billDiscountPct !== undefined) {
+      setBillLastEdited('discount');
+      setDiscount(String(parsed.billDiscountPct));
+      summaryParts.push(`Bill discount: ${parsed.billDiscountPct}%`);
+    }
+
+    if (parsed.action === 'undo') {
+      setCart((prev) => prev.slice(0, -1));
+      setLastVoiceLineIds([]);
+      summaryParts.push('Removed last item');
+    } else if (parsed.action === 'clear') {
+      setCart([]);
+      setLastVoiceLineIds([]);
+      summaryParts.push('Cleared bill');
+    } else if (parsed.action === 'checkout') {
+      if (cart.length > 0 || parsed.items.length > 0) {
+        summaryParts.push('Generating bill...');
+        if (parsed.items.length === 0) {
+          void handleCheckout();
+        }
+      } else {
+        setVoiceError('Add at least one item before saying "Generate bill".');
+      }
+    }
+
+    if (summaryParts.length > 0) {
+      setVoiceStatus(summaryParts.join(' · '));
+    } else {
+      setVoiceError(
+        `Could not parse "${clean}". Try e.g. "2 Cotton Kurta 500" or "Saree 2000 offer 1600".`
+      );
+      setVoiceStatus(null);
+    }
+  }
+
+  voiceHandlerRef.current = applyVoiceCommand;
+
+  function stopVoiceListening() {
+    recognitionRef.current?.stop();
+    setListening(false);
+    setInterimTranscript('');
+  }
+
+  function startVoiceListening() {
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) {
+      setVoiceError(
+        'Voice microphone is not supported in this browser. Type your command below instead.'
+      );
+      return;
+    }
+
+    recognitionRef.current?.abort();
+    const recognition = new Ctor();
+    recognition.lang = voiceLang;
+    recognition.continuous = false;
+    recognition.interimResults = true;
+
+    recognition.onresult = (event) => {
+      let interim = '';
+      let finalChunk = '';
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const res = event.results[i];
+        const txt = res[0]?.transcript ?? '';
+        if (res.isFinal) finalChunk += ` ${txt}`;
+        else interim += txt;
+      }
+      setInterimTranscript(interim.trim());
+      if (finalChunk.trim()) {
+        const spoken = finalChunk.trim();
+        setVoiceInput(spoken);
+        setInterimTranscript('');
+        voiceHandlerRef.current(spoken);
+      }
+    };
+
+    recognition.onerror = (ev) => {
+      setListening(false);
+      setInterimTranscript('');
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+        setVoiceError('Microphone access was denied. Allow mic permission in browser settings or type below.');
+      } else if (ev.error === 'no-speech') {
+        setVoiceError('No speech detected. Tap the mic and speak clearly.');
+      } else if (ev.error !== 'aborted') {
+        setVoiceError(`Voice recognition error (${ev.error}).`);
+      }
+    };
+
+    recognition.onend = () => {
+      setListening(false);
+      setInterimTranscript('');
+    };
+
+    recognitionRef.current = recognition;
+    setEntryMode('custom');
+    setVoiceOpen(true);
+    setVoiceError(null);
+    setVoiceStatus('Listening... speak items like "2 Cotton Kurta 500"');
+    setListening(true);
+    try {
+      recognition.start();
+    } catch {
+      setListening(false);
+      setVoiceError('Could not start microphone. Please try again.');
+    }
+  }
+
+  function handleUndoVoiceAdd() {
+    if (lastVoiceLineIds.length === 0) return;
+    const idSet = new Set(lastVoiceLineIds);
+    setCart((prev) => prev.filter((l) => !idSet.has(l.id)));
+    setLastVoiceLineIds([]);
+    setVoiceStatus('Undid last voice addition.');
   }
 
   if (receipt) {
@@ -472,6 +724,23 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
             >
               <FileEdit className="w-3.5 h-3.5" /> Custom Bill
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEntryMode('custom');
+                setVoiceOpen(true);
+                if (speechSupported && !listening) startVoiceListening();
+              }}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                listening
+                  ? 'bg-red-600 text-white animate-pulse'
+                  : entryMode === 'custom' && voiceOpen
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-emerald-700 hover:bg-emerald-50'
+              }`}
+            >
+              <Mic className="w-3.5 h-3.5" /> {listening ? 'Listening...' : 'Voice Bill'}
+            </button>
           </div>
 
           {entryMode === 'catalog' && (
@@ -488,10 +757,161 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
         </div>
 
         {entryMode === 'custom' ? (
-          <form
-            onSubmit={handleAddCustomItem}
-            className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 max-w-2xl"
-          >
+          <div className="space-y-4 max-w-2xl">
+            {/* Voice Command Custom Bill Assistant */}
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+              <div className="px-5 py-3.5 bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 text-white flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center">
+                    <Sparkles className="w-4 h-4 text-emerald-300" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-semibold leading-tight">
+                      Voice Command Custom Bill
+                    </h2>
+                    <p className="text-[11px] text-slate-300">
+                      Speak items, prices, offer discounts, customer, or payment mode hands-free.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label="Voice recognition language"
+                    value={voiceLang}
+                    onChange={(e) => setVoiceLang(e.target.value as 'en-IN' | 'en-US' | 'en-GB')}
+                    disabled={listening}
+                    className="px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/15 text-xs text-white focus:outline-none"
+                  >
+                    <option value="en-IN" className="text-slate-900">English (India)</option>
+                    <option value="en-US" className="text-slate-900">English (US)</option>
+                    <option value="en-GB" className="text-slate-900">English (UK)</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={listening ? stopVoiceListening : startVoiceListening}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                      listening
+                        ? 'bg-red-500 text-white hover:bg-red-600'
+                        : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                    }`}
+                  >
+                    {listening ? (
+                      <>
+                        <MicOff className="w-3.5 h-3.5" /> Stop Mic
+                      </>
+                    ) : (
+                      <>
+                        <Mic className="w-3.5 h-3.5" /> Speak Command
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {(voiceOpen || listening || voiceInput || voiceStatus || voiceError) && (
+                <div className="p-4 sm:p-5 space-y-3">
+                  {!speechSupported && (
+                    <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                      Live microphone speech recognition is unavailable in this browser (supported in Chrome, Edge, and Safari). You can still type or dictate via your keyboard mic below.
+                    </p>
+                  )}
+
+                  {listening && (
+                    <div
+                      aria-live="polite"
+                      className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping shrink-0" />
+                      <span className="font-medium">
+                        {interimTranscript || 'Listening... say e.g. "2 Cotton Kurta at 500 10% off"'}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={voiceInput}
+                      onChange={(e) => {
+                        setVoiceInput(e.target.value);
+                        if (voiceError) setVoiceError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          applyVoiceCommand(voiceInput);
+                        }
+                      }}
+                      placeholder='Spoken or typed command (e.g. "2 Kurta 500 and 1 Jeans 1200 10% off")'
+                      className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => applyVoiceCommand(voiceInput)}
+                      disabled={!voiceInput.trim()}
+                      className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-40 transition-colors shrink-0"
+                    >
+                      Add via Command
+                    </button>
+                  </div>
+
+                  {voiceStatus && (
+                    <div
+                      role="status"
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800"
+                    >
+                      <span>{voiceStatus}</span>
+                      {lastVoiceLineIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleUndoVoiceAdd}
+                          className="inline-flex items-center gap-1 font-semibold text-emerald-900 hover:underline"
+                        >
+                          <RotateCcw className="w-3 h-3" /> Undo
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {voiceError && (
+                    <div
+                      role="alert"
+                      className="px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-xs text-red-600"
+                    >
+                      {voiceError}
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-medium text-slate-400">
+                      Sample commands (tap to run or speak):
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {VOICE_EXAMPLES.map((ex) => (
+                        <button
+                          key={ex}
+                          type="button"
+                          onClick={() => {
+                            setVoiceInput(ex);
+                            applyVoiceCommand(ex);
+                          }}
+                          className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-[11px] text-slate-700 transition-colors"
+                        >
+                          &ldquo;{ex}&rdquo;
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <form
+              onSubmit={handleAddCustomItem}
+              className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4"
+            >
             <div>
               <h2 className="font-semibold text-slate-900">Custom Item Billing</h2>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -618,7 +1038,8 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
             >
               <Plus className="w-4 h-4" /> Add Item to Bill
             </button>
-          </form>
+            </form>
+          </div>
         ) : (
           <>
             <div className="flex gap-2 mb-3 overflow-x-auto pb-1">

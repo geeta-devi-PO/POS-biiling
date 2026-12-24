@@ -18,8 +18,10 @@ import {
 import { supabase } from '@/lib/supabase';
 import type {
   AdminChangeRequest,
+  AdminDpdpRequest,
   AdminShopSummary,
   ChangeRequestStatus,
+  DpdpRequestStatus,
   ShopStatus,
 } from '@/lib/types';
 import { getShopPreset } from '@/lib/shop-presets';
@@ -30,9 +32,10 @@ interface AdminDashboardProps {
   onSignOut: () => Promise<void>;
 }
 
-type AdminTab = 'shops' | 'requests';
+type AdminTab = 'shops' | 'requests' | 'dpdp';
 type StatusFilter = 'all' | ShopStatus;
 type RequestFilter = 'pending' | 'all' | ChangeRequestStatus;
+type DpdpFilter = 'open' | 'all' | DpdpRequestStatus;
 
 export default function AdminDashboard({
   adminEmail,
@@ -42,12 +45,15 @@ export default function AdminDashboard({
   const [activeTab, setActiveTab] = useState<AdminTab>('shops');
   const [shops, setShops] = useState<AdminShopSummary[]>([]);
   const [changeRequests, setChangeRequests] = useState<AdminChangeRequest[]>([]);
+  const [dpdpRequests, setDpdpRequests] = useState<AdminDpdpRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [requestsError, setRequestsError] = useState<string | null>(null);
+  const [dpdpError, setDpdpError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [requestFilter, setRequestFilter] = useState<RequestFilter>('pending');
+  const [dpdpFilter, setDpdpFilter] = useState<DpdpFilter>('open');
 
   const [statusModal, setStatusModal] = useState<{
     shop: AdminShopSummary;
@@ -61,29 +67,41 @@ export default function AdminDashboard({
     decision: 'approved' | 'rejected';
   } | null>(null);
   const [reviewNote, setReviewNote] = useState('');
+  const [dpdpModal, setDpdpModal] = useState<{
+    req: AdminDpdpRequest;
+    status: 'in_review' | 'resolved';
+  } | null>(null);
+  const [dpdpNote, setDpdpNote] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const loadShops = useCallback(async () => {
     setLoading(true);
     setError(null);
-      setRequestsError(null);
-      const [shopsRes, reqRes] = await Promise.all([
-        supabase.rpc('admin_list_shops'),
-        supabase.rpc('admin_list_change_requests'),
-      ]);
-      if (shopsRes.error) {
-        setError(shopsRes.error.message);
-      } else {
-        setShops((shopsRes.data ?? []) as AdminShopSummary[]);
-      }
-      if (reqRes.error) {
-        setRequestsError(reqRes.error.message);
-      } else {
-        setChangeRequests((reqRes.data ?? []) as AdminChangeRequest[]);
-      }
-      setLoading(false);
-    }, []);
+    setRequestsError(null);
+    setDpdpError(null);
+    const [shopsRes, reqRes, dpdpRes] = await Promise.all([
+      supabase.rpc('admin_list_shops'),
+      supabase.rpc('admin_list_change_requests'),
+      supabase.rpc('admin_list_dpdp_requests'),
+    ]);
+    if (shopsRes.error) {
+      setError(shopsRes.error.message);
+    } else {
+      setShops((shopsRes.data ?? []) as AdminShopSummary[]);
+    }
+    if (reqRes.error) {
+      setRequestsError(reqRes.error.message);
+    } else {
+      setChangeRequests((reqRes.data ?? []) as AdminChangeRequest[]);
+    }
+    if (dpdpRes.error) {
+      setDpdpError(dpdpRes.error.message);
+    } else {
+      setDpdpRequests((dpdpRes.data ?? []) as AdminDpdpRequest[]);
+    }
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
     void loadShops();
@@ -93,6 +111,25 @@ export default function AdminDashboard({
     () => changeRequests.filter((r) => r.status === 'pending').length,
     [changeRequests]
   );
+
+  const openDpdpCount = useMemo(
+    () => dpdpRequests.filter((r) => r.status !== 'resolved').length,
+    [dpdpRequests]
+  );
+
+  const filteredDpdpRequests = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return dpdpRequests.filter((r) => {
+      const matchesStatus = dpdpFilter === 'all' || r.status === dpdpFilter;
+      const matchesQuery =
+        !q ||
+        r.shop_name.toLowerCase().includes(q) ||
+        (r.owner_email ?? '').toLowerCase().includes(q) ||
+        r.request_type.toLowerCase().includes(q) ||
+        (r.details ?? '').toLowerCase().includes(q);
+      return matchesStatus && matchesQuery;
+    });
+  }, [dpdpRequests, dpdpFilter, search]);
 
   const filteredRequests = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -218,6 +255,31 @@ export default function AdminDashboard({
     await loadShops();
   }
 
+  function openDpdpDialog(req: AdminDpdpRequest, status: 'in_review' | 'resolved') {
+    setDpdpModal({ req, status });
+    setDpdpNote(req.admin_response ?? '');
+    setActionError(null);
+  }
+
+  async function handleConfirmDpdpResolve() {
+    if (!dpdpModal) return;
+    setActionBusy(true);
+    setActionError(null);
+    const { error: rpcErr } = await supabase.rpc('admin_resolve_dpdp_request', {
+      p_request_id: dpdpModal.req.id,
+      p_status: dpdpModal.status,
+      p_admin_response: dpdpNote.trim() || null,
+    });
+    setActionBusy(false);
+    if (rpcErr) {
+      setActionError(rpcErr.message);
+      return;
+    }
+    setDpdpModal(null);
+    setDpdpNote('');
+    await loadShops();
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <header className="bg-slate-950 text-white border-b border-slate-800 sticky top-0 z-40">
@@ -303,6 +365,27 @@ export default function AdminDashboard({
               {pendingRequestsCount}
             </span>
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('dpdp')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${activeTab === 'dpdp'
+                ? 'bg-slate-900 text-white'
+                : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-400'
+              }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            DPDP Requests
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${openDpdpCount > 0
+                  ? 'bg-amber-400 text-slate-950'
+                  : activeTab === 'dpdp'
+                    ? 'bg-slate-700 text-slate-200'
+                    : 'bg-slate-100 text-slate-600'
+                }`}
+            >
+              {openDpdpCount}
+            </span>
+          </button>
         </div>
 
         <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
@@ -314,7 +397,9 @@ export default function AdminDashboard({
               placeholder={
                 activeTab === 'shops'
                   ? 'Search shop name, owner email, phone, GSTIN...'
-                  : 'Search shop name, owner email, phone, address...'
+                  : activeTab === 'requests'
+                    ? 'Search shop name, owner email, phone, address...'
+                    : 'Search shop name, owner email, DPDP request type...'
               }
               className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"
             />
@@ -336,7 +421,7 @@ export default function AdminDashboard({
                 </button>
               ))}
             </div>
-          ) : (
+          ) : activeTab === 'requests' ? (
             <div className="flex gap-1.5 overflow-x-auto pb-1 md:pb-0">
               {(['pending', 'approved', 'rejected', 'all'] as RequestFilter[]).map((f) => (
                 <button
@@ -356,17 +441,38 @@ export default function AdminDashboard({
                 </button>
               ))}
             </div>
+          ) : (
+            <div className="flex gap-1.5 overflow-x-auto pb-1 md:pb-0">
+              {(['open', 'in_review', 'resolved', 'all'] as DpdpFilter[]).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setDpdpFilter(f)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium capitalize whitespace-nowrap transition-colors ${dpdpFilter === f
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-400'
+                    }`}
+                >
+                  {f === 'all' ? `All (${dpdpRequests.length})` : f.replace('_', ' ')}
+                </button>
+              ))}
+            </div>
           )}
         </div>
 
-          { activeTab === 'shops' && error && (
-            <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm">
-              {error}
-            </div>
-          )}
+        {activeTab === 'shops' && error && (
+          <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm">
+            {error}
+          </div>
+        )}
         {activeTab === 'requests' && requestsError && (
           <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm">
             {requestsError}
+          </div>
+        )}
+        {activeTab === 'dpdp' && dpdpError && (
+          <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm">
+            {dpdpError}
           </div>
         )}
 
@@ -520,7 +626,7 @@ export default function AdminDashboard({
               </table>
             </div>
           </div>
-        ) : (
+        ) : activeTab === 'requests' ? (
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -632,8 +738,172 @@ export default function AdminDashboard({
               </table>
             </div>
           </div>
+        ) : (
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-100 text-slate-400 text-xs uppercase tracking-wide">
+                    <th className="text-left px-5 py-3 font-medium">Shop &amp; Owner</th>
+                    <th className="text-left px-5 py-3 font-medium">DPDP Right / Type</th>
+                    <th className="text-left px-5 py-3 font-medium">Details &amp; Response</th>
+                    <th className="text-right px-5 py-3 font-medium">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loading && (
+                    <tr>
+                      <td colSpan={4} className="px-5 py-12 text-center text-slate-400">
+                        Loading DPDP requests...
+                      </td>
+                    </tr>
+                  )}
+                  {!loading && filteredDpdpRequests.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="px-5 py-12 text-center text-slate-400">
+                        No DPDP consent withdrawal, erasure, or grievance requests match your filter.
+                      </td>
+                    </tr>
+                  )}
+                  {!loading &&
+                    filteredDpdpRequests.map((req) => (
+                      <tr key={req.id} className="hover:bg-slate-50/60 align-top">
+                        <td className="px-5 py-3.5">
+                          <p className="font-semibold text-slate-900">{req.shop_name}</p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {req.owner_email ?? 'Unknown owner'}
+                          </p>
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            Submitted {new Date(req.created_at).toLocaleString('en-IN')}
+                          </p>
+                        </td>
+                        <td className="px-5 py-3.5 space-y-1.5">
+                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 text-xs font-semibold capitalize">
+                            {req.request_type}
+                          </span>
+                          <div>
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-medium capitalize ${
+                                req.status === 'resolved'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : req.status === 'in_review'
+                                    ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                              }`}
+                            >
+                              {req.status.replace('_', ' ')}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-5 py-3.5 space-y-1">
+                          <p className="text-xs text-slate-700 max-w-sm">
+                            {req.details || 'No extra details provided'}
+                          </p>
+                          {req.admin_response && (
+                            <p className="text-[11px] text-emerald-700 max-w-sm">
+                              Officer response: {req.admin_response}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          {req.status !== 'resolved' ? (
+                            <div className="flex items-center justify-end gap-1.5">
+                              {req.status === 'open' && (
+                                <button
+                                  type="button"
+                                  onClick={() => openDpdpDialog(req, 'in_review')}
+                                  disabled={actionBusy}
+                                  className="px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 text-xs font-medium hover:bg-sky-100 disabled:opacity-50"
+                                >
+                                  Mark In Review
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => openDpdpDialog(req, 'resolved')}
+                                disabled={actionBusy}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium hover:bg-emerald-100 disabled:opacity-50"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" /> Resolve
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="block text-right text-xs text-slate-400">
+                              {req.resolved_at
+                                ? new Date(req.resolved_at).toLocaleDateString('en-IN')
+                                : 'Resolved'}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         )}
       </main>
+
+      {dpdpModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden">
+            <div className="flex items-center justify-between p-5 border-b border-slate-100">
+              <h2 className="font-semibold text-slate-900">
+                {dpdpModal.status === 'resolved'
+                  ? 'Resolve DPDP Request'
+                  : 'Mark DPDP Request In Review'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDpdpModal(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <p className="text-sm text-slate-600">
+                Updating <span className="font-semibold capitalize">{dpdpModal.req.request_type}</span>{' '}
+                request for <span className="font-semibold text-slate-900">{dpdpModal.req.shop_name}</span>.
+              </p>
+              <label className="block">
+                <span className="block text-xs font-medium text-slate-500 mb-1.5">
+                  Officer response (shown to shopkeeper)
+                </span>
+                <textarea
+                  rows={3}
+                  value={dpdpNote}
+                  onChange={(e) => setDpdpNote(e.target.value)}
+                  placeholder="Record resolution or statutory retention note"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                />
+              </label>
+              {actionError && (
+                <div className="p-3 rounded-lg bg-red-50 text-red-600 text-xs">
+                  {actionError}
+                </div>
+              )}
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDpdpModal(null)}
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => void handleConfirmDpdpResolve()}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {actionBusy ? 'Saving...' : 'Update Request'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <footer className="border-t border-slate-200 bg-white py-4">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-1 text-xs text-slate-400">
