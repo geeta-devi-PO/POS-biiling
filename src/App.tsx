@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Ban,
   BarChart3,
@@ -18,14 +18,15 @@ import { ShopContext, type ShopContextValue, type ShopUpdateValues } from '@/lib
 import { normalizeShopType, getShopPreset } from '@/lib/shop-presets';
 import { mergeProductExtras } from '@/lib/product-extras';
 import Auth from '@/components/Auth';
-import AdminAuth from '@/components/AdminAuth';
-import AdminDashboard from '@/components/AdminDashboard';
-import Billing from '@/components/Billing';
-import Inventory from '@/components/Inventory';
-import Sales from '@/components/Sales';
-import Dashboard from '@/components/Dashboard';
-import DailyReport from '@/components/DailyReport';
-import Settings from '@/components/Settings';
+
+const AdminAuth = lazy(() => import('@/components/AdminAuth'));
+const AdminDashboard = lazy(() => import('@/components/AdminDashboard'));
+const Billing = lazy(() => import('@/components/Billing'));
+const Inventory = lazy(() => import('@/components/Inventory'));
+const Sales = lazy(() => import('@/components/Sales'));
+const Dashboard = lazy(() => import('@/components/Dashboard'));
+const DailyReport = lazy(() => import('@/components/DailyReport'));
+const Settings = lazy(() => import('@/components/Settings'));
 
 type Tab = 'dashboard' | 'billing' | 'inventory' | 'sales' | 'reports' | 'settings';
 
@@ -105,6 +106,24 @@ export default function App() {
   const [shopLoading, setShopLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const dbShopColumnsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const robotsMeta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    if (isAdminRoute) {
+      document.title = 'BB Admin Portal — Business Buddy';
+      if (robotsMeta) robotsMeta.content = 'noindex, nofollow';
+      return;
+    }
+    if (robotsMeta) {
+      robotsMeta.content = 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1';
+    }
+    if (session && shop?.name) {
+      const currentTab = TABS.find((t) => t.id === tab)?.label ?? 'POS';
+      document.title = `${currentTab} — ${shop.name} | Business Buddy`;
+    } else {
+      document.title = 'Business Buddy POS (BB.com) — Cloud Billing, GST Invoice & Inventory Software';
+    }
+  }, [isAdminRoute, session, shop?.name, tab]);
 
   const navigateAdmin = useCallback((nextAdmin: boolean) => {
     const targetPath = nextAdmin ? '/admin' : '/';
@@ -299,7 +318,7 @@ export default function App() {
       if (err) {
         const missingExtraCol =
           err.code === 'PGRST204' ||
-        /gst_number|fssai_number/i.test(err.message);
+          /gst_number|fssai_number/i.test(err.message);
         if (!missingExtraCol) return err.message;
 
         const cols = dbShopColumnsRef.current;
@@ -420,22 +439,38 @@ export default function App() {
     }
     if (!session || !isAdmin) {
       return (
-        <AdminAuth
-          initialError={adminCheckError}
-          onSuccess={() => {
-            setIsAdmin(true);
-            setAdminCheckError(null);
-          }}
-          onBackToPos={() => navigateAdmin(false)}
-        />
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
+              Loading BB Admin Portal...
+            </div>
+          }
+        >
+          <AdminAuth
+            initialError={adminCheckError}
+            onSuccess={() => {
+              setIsAdmin(true);
+              setAdminCheckError(null);
+            }}
+            onBackToPos={() => navigateAdmin(false)}
+          />
+        </Suspense>
       );
     }
     return (
-      <AdminDashboard
-        adminEmail={userEmail}
-        onOpenPos={() => navigateAdmin(false)}
-        onSignOut={signOut}
-      />
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
+            Loading BB Admin Dashboard...
+          </div>
+        }
+      >
+        <AdminDashboard
+          adminEmail={userEmail}
+          onOpenPos={() => navigateAdmin(false)}
+          onSignOut={signOut}
+        />
+      </Suspense>
     );
   }
 
@@ -571,8 +606,8 @@ export default function App() {
                   key={t.id}
                   onClick={() => setTab(t.id)}
                   className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium transition-colors ${tab === t.id
-                      ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                      : 'text-slate-300 hover:text-white hover:bg-white/10'
+                    ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                    : 'text-slate-300 hover:text-white hover:bg-white/10'
                     }`}
                 >
                   {t.icon}
@@ -598,14 +633,22 @@ export default function App() {
         </header>
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6">
-          {tab === 'dashboard' && <Dashboard products={products} bills={bills} />}
-          {tab === 'billing' && (
-            <Billing products={products} onSaleComplete={refresh} />
-          )}
-          {tab === 'inventory' && <Inventory products={products} onMutate={mutate} />}
-          {tab === 'sales' && <Sales />}
-          {tab === 'reports' && <DailyReport />}
-          {tab === 'settings' && <Settings />}
+          <Suspense
+            fallback={
+              <div className="py-16 text-center text-sm text-slate-400">
+                Loading view...
+              </div>
+            }
+          >
+            {tab === 'dashboard' && <Dashboard products={products} bills={bills} />}
+            {tab === 'billing' && (
+              <Billing products={products} onSaleComplete={refresh} />
+            )}
+            {tab === 'inventory' && <Inventory products={products} onMutate={mutate} />}
+            {tab === 'sales' && <Sales />}
+            {tab === 'reports' && <DailyReport />}
+            {tab === 'settings' && <Settings />}
+          </Suspense>
         </main>
 
         <footer className="bg-slate-950 text-slate-400 border-t border-white/10 pb-20 md:pb-5 pt-5">

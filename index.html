@@ -1,13 +1,126 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Business Buddy — Billing & Inventory</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Business Buddy POS (BB.com) — Cloud Billing, GST Invoice &amp; Inventory Software</title>
+  <meta name="description"
+    content="Business Buddy (BB.com) is cloud POS, GST billing, and inventory software for grocery stores, garment shops, restaurants, and retail businesses. Print 80mm POS or A4 GST invoices, import handwritten bills and Excel sheets, and bill via voice." />
+  <meta name="keywords"
+    content="Business Buddy, BB.com, POS billing software, GST invoice generator, A4 bill print, 80mm thermal receipt, CA audit GST bill, inventory management software, handwritten bill OCR, voice billing POS, garment store POS, grocery POS, restaurant billing" />
+  <meta name="author" content="BB.com" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <meta name="theme-color" content="#020617" />
+  <link rel="canonical" href="https://bb-pos-six.vercel.app/" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Business Buddy POS" />
+  <meta property="og:title"
+    content="Business Buddy POS (BB.com) — Cloud Billing, GST Invoice &amp; Inventory Software" />
+  <meta property="og:description"
+    content="All-in-one cloud POS for global and Indian businesses: 80mm POS &amp; A4 billing, CA audit GST Tax Invoices, voice custom billing, and handwritten bill/Excel stock import." />
+  <meta property="og:url" content="https://bb-pos-six.vercel.app/" />
+  <meta property="og:locale" content="en_IN" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Business Buddy POS (BB.com) — Cloud Billing, GST Invoice &amp; Inventory" />
+  <meta name="twitter:description"
+    content="Fast cloud POS, 80mm &amp; A4 GST billing, voice custom bills, and handwritten bill OCR inventory import." />
+
+  <!-- Structured Data (JSON-LD) -->
+  <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://bb-pos-six.vercel.app/#organization",
+            "name": "Business Buddy (BB.com)",
+            "url": "https://bb-pos-six.vercel.app/"
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://bb-pos-six.vercel.app/#website",
+            "name": "Business Buddy POS",
+            "url": "https://bb-pos-six.vercel.app/",
+            "publisher": { "@id": "https://bb-pos-six.vercel.app/#organization" }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Business Buddy POS",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web, Windows, macOS, Android, iOS",
+            "url": "https://bb-pos-six.vercel.app/",
+            "publisher": { "@id": "https://bb-pos-six.vercel.app/#organization" },
+            "description": "Cloud POS billing, GST tax invoice generation, voice custom billing, and handwritten bill / Excel inventory software for retail, garments, grocery, and restaurants.",
+            "featureList": [
+              "80mm POS thermal receipt and A4 retail bill printing",
+              "CA audit GST Tax Invoice generator (CGST + SGST and IGST)",
+              "Voice command custom item billing with offer price and discount % sync",
+              "Handwritten bill photo, menu image, and Excel inventory import",
+              "Category and size/unit matrices for Grocery, Garments, Restaurants, and Retail",
+              "India DPDP Act 2023 and DPDP Rules 2025 compliant consent and privacy controls"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Can Business Buddy print both 80mm POS receipts and A4 GST bills?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Every checkout supports 80mm POS thermal printing and A4 bill printing, and the Sales page generates CA-audit-ready GST Tax Invoices with CGST+SGST or IGST, HSN/SAC codes, buyer GSTIN, and amount in words."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I import inventory from handwritten bills, menu photos, or Excel sheets?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. You can upload handwritten supplier bills (Hindi and English), printed invoices, menu photos, or Excel spreadsheets with automatic cost-to-selling-price calculation using your profit margin."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Business Buddy support voice commands for custom billing?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Voice Bill lets shopkeepers speak item names, quantities, prices, offer prices, percentage discounts, customer numbers, and payment modes directly into a custom bill."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Which store types and currencies are supported?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Business Buddy supports Grocery & Supermarkets, Garments & Apparel (Ladies, Gents, Children with S-XXL or waist sizes), Restaurants & Cafes, and General Retail across INR, USD, EUR, GBP, AED, and SGD."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+</head>
+
+<body>
+  <div id="root"></div>
+  <noscript>
+    <main style="font-family: sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px;">
+      <h1>Business Buddy POS (BB.com) — Cloud Billing, GST Invoice &amp; Inventory Software</h1>
+      <p>
+        Manage retail counters, supermarkets, garment stores, and restaurants with 80mm POS &amp; A4
+        billing, CA audit GST tax invoices, voice custom billing, and handwritten bill / Excel
+        inventory import. Please enable JavaScript to launch Business Buddy POS.
+      </p>
+    </main>
+  </noscript>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+
 </html>

@@ -252,33 +252,36 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
               </div>
             </div>
 
-            <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-slate-300">
-              <a href="#capabilities" className="hover:text-white transition-colors">
-                Capabilities
-              </a>
-              <a href="#industries" className="hover:text-white transition-colors">
-                Industries
-              </a>
-              {onOpenAdmin && (
+              <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 text-xs font-medium text-slate-300">
+                <a href="#capabilities" className="hover:text-white transition-colors">
+                  Capabilities
+                </a>
+                <a href="#industries" className="hover:text-white transition-colors">
+                  Industries
+                </a>
+                <a href="#faq" className="hover:text-white transition-colors">
+                  FAQ
+                </a>
+                {onOpenAdmin && (
+                  <button
+                    type="button"
+                    onClick={onOpenAdmin}
+                    className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Admin Portal
+                  </button>
+                )}
+              </nav>
+
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={onOpenAdmin}
-                  className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors"
+                  onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
+                  className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors"
                 >
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Admin Portal
+                  {mode === 'signin' ? 'Create Account' : 'Sign In'}
                 </button>
-              )}
-            </nav>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
-                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors"
-              >
-                {mode === 'signin' ? 'Create Account' : 'Sign In'}
-              </button>
-            </div>
+              </div>
           </div>
         </header>
 
@@ -366,22 +369,20 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                   <button
                     type="button"
                     onClick={() => switchMode('signin')}
-                    className={`py-2 rounded-xl text-xs font-semibold transition-all ${
-                      mode === 'signin'
+                    className={`py-2 rounded-xl text-xs font-semibold transition-all ${mode === 'signin'
                         ? 'bg-white text-slate-900 shadow-sm'
                         : 'text-slate-500 hover:text-slate-900'
-                    }`}
+                      }`}
                   >
                     Sign In
                   </button>
                   <button
                     type="button"
                     onClick={() => switchMode('signup')}
-                    className={`py-2 rounded-xl text-xs font-semibold transition-all ${
-                      mode === 'signup'
+                    className={`py-2 rounded-xl text-xs font-semibold transition-all ${mode === 'signup'
                         ? 'bg-white text-slate-900 shadow-sm'
                         : 'text-slate-500 hover:text-slate-900'
-                    }`}
+                      }`}
                   >
                     Create Shop Account
                   </button>
@@ -411,11 +412,10 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                               key={t.id}
                               type="button"
                               onClick={() => setShopType(t.id)}
-                              className={`px-3 py-2 rounded-xl border text-xs font-medium text-left transition-colors ${
-                                shopType === t.id
+                              className={`px-3 py-2 rounded-xl border text-xs font-medium text-left transition-colors ${shopType === t.id
                                   ? 'border-slate-900 bg-slate-900 text-white'
                                   : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400'
-                              }`}
+                                }`}
                             >
                               {t.label}
                             </button>
@@ -766,6 +766,63 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
               </button>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* FAQ Section (matches JSON-LD FAQPage schema for rich search snippets) */}
+      <section id="faq" className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-12 sm:py-16">
+        <div className="max-w-2xl mb-8">
+          <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
+            Frequently Asked Questions
+          </p>
+          <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900 mt-1">
+            Answers for retail, garment, grocery &amp; restaurant owners
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <article className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
+            <h3 className="font-semibold text-slate-900 text-sm">
+              Can Business Buddy print both 80mm POS receipts and A4 GST bills?
+            </h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Yes. Every sale supports 80mm POS thermal receipts and formatted A4 retail bills,
+              and the Sales page generates CA-audit-ready GST Tax Invoices with CGST+SGST or IGST,
+              HSN/SAC codes, buyer GSTIN, and amount in words.
+            </p>
+          </article>
+
+          <article className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
+            <h3 className="font-semibold text-slate-900 text-sm">
+              Can I import inventory from handwritten bills, menu photos, or Excel sheets?
+            </h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Yes. Upload handwritten supplier bills (Hindi and English), printed invoices, menu
+              photos, or Excel sheets to extract items, quantities, sizes, and cost prices with
+              profit-margin selling price calculation.
+            </p>
+          </article>
+
+          <article className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
+            <h3 className="font-semibold text-slate-900 text-sm">
+              Does Business Buddy support voice commands for custom billing?
+            </h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Yes. Voice Bill lets you speak item names, quantities, prices, offer prices,
+              percentage discounts, customer numbers, and payment methods straight into a custom bill.
+            </p>
+          </article>
+
+          <article className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
+            <h3 className="font-semibold text-slate-900 text-sm">
+              Which store types and currencies are supported?
+            </h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Business Buddy supports Grocery &amp; Supermarkets, Garments &amp; Apparel (Ladies,
+              Gents, Children with S–XXL or waist sizes), Restaurants &amp; Cafes, and General
+              Retail across INR, USD, EUR, GBP, AED, and SGD.
+            </p>
+          </article>
         </div>
       </section>
 
