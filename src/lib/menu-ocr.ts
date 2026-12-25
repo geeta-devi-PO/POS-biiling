@@ -26,7 +26,7 @@ function normalizeDigits(input: string): string {
 }
 
 function hasEnoughLetters(text: string): boolean {
-  const letters = text.match(/\p{L}/gu);
+  const letters = text.match(/[a-zA-Z\u0904-\u0939\u0958-\u0961]/g);
   return Boolean(letters && letters.length >= 2);
 }
 
@@ -56,7 +56,7 @@ function parseNumberToken(token: string): number | null {
 function splitTwoColumnSegments(line: string): string[] {
   // Split menu lines with two items side-by-side (e.g. "Plain Dosa 60    Masala Dosa 90")
   const match = line.match(
-    /^ (\p{ L }.+?\d + (?: \.\d{ 1, 2}) ?\s* (?: \/-)?)\s{3,}(\p{L}.+?\d+(?:\.\d{1,2})?\s*(?:\/-)?)$/u
+    /^([a-zA-Z\u0904-\u0939\u0958-\u0961].+?\d+(?:\.\d{1,2})?\s*(?:\/-)?)\s{3,}([a-zA-Z\u0904-\u0939\u0958-\u0961].+?\d+(?:\.\d{1,2})?\s*(?:\/-)?)$/
   );
   if (match) return [match[1], match[2]];
   return [line];
