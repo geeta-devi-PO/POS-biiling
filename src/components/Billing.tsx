@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   FileEdit,
+  FileText,
   Mic,
   MicOff,
   Minus,
@@ -17,7 +18,7 @@ import {
 } from 'lucide-react';
 import type { Bill, CartLine, Product } from '@/lib/types';
 import { useShop, formatMoney } from '@/lib/shop-context';
-import { printReceipt } from '@/lib/print-receipt';
+import { printA4Bill, printReceipt } from '@/lib/print-receipt';
 import { checkout, type CheckoutPayload } from '@/lib/db';
 import { parseVoiceBillCommand } from '@/lib/voice-bill-parser';
 
@@ -671,22 +672,39 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
               <span>{formatMoney(receipt.total, shop)}</span>
             </div>
           </div>
-          <div className="p-6 pt-0 flex gap-3">
+          <div className="p-6 pt-0 space-y-2.5">
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() =>
+                  printReceipt({
+                    bill: receipt,
+                    items: receipt.bill_items ?? [],
+                    shop,
+                  })
+                }
+                className="py-3 px-3 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition-colors inline-flex items-center justify-center gap-2"
+              >
+                <Printer className="w-4 h-4" /> POS Print (80mm)
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  printA4Bill({
+                    bill: receipt,
+                    items: receipt.bill_items ?? [],
+                    shop,
+                  })
+                }
+                className="py-3 px-3 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-medium hover:bg-slate-50 transition-colors inline-flex items-center justify-center gap-2"
+              >
+                <FileText className="w-4 h-4 text-emerald-600" /> A4 Bill Print
+              </button>
+            </div>
             <button
-              onClick={() =>
-                printReceipt({
-                  bill: receipt,
-                  items: receipt.bill_items ?? [],
-                  shop,
-                })
-              }
-              className="flex-1 py-3 rounded-xl bg-emerald-600 text-white font-medium hover:bg-emerald-700 transition-colors inline-flex items-center justify-center gap-2"
-            >
-              <Printer className="w-4 h-4" /> Print Bill
-            </button>
-            <button
+              type="button"
               onClick={() => setReceipt(null)}
-              className="flex-1 py-3 rounded-xl bg-slate-900 text-white font-medium hover:bg-slate-800 transition-colors"
+              className="w-full py-3 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors"
             >
               New Sale
             </button>

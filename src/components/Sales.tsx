@@ -1,8 +1,8 @@
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ChevronDown, FileCheck2, Printer, Receipt, X } from 'lucide-react';
+import { AlertCircle, ChevronDown, FileCheck2, FileText, Printer, Receipt, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { Bill, BillItem } from '@/lib/types';
-import { printGstInvoice, printReceipt } from '@/lib/print-receipt';
+import { printA4Bill, printGstInvoice, printReceipt } from '@/lib/print-receipt';
 import { formatDate } from '@/lib/utils';
 import { formatMoney, useShop } from '@/lib/shop-context';
 
@@ -273,24 +273,32 @@ export default function Sales() {
                 <span>Total</span>
                 <span>{formatMoney(selected.total, shop)}</span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
                 <button
                   type="button"
                   onClick={() => printReceipt({ bill: selected, items, shop })}
                   disabled={loadingItems}
                   className="w-full py-2.5 px-3 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
                 >
-                  <Printer className="w-4 h-4" /> Print Bill
+                  <Printer className="w-4 h-4" /> POS Print
                 </button>
                 <button
                   type="button"
-                  onClick={() => openGstDialog(selected)}
+                  onClick={() => printA4Bill({ bill: selected, items, shop })}
                   disabled={loadingItems}
-                  className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
+                  className="w-full py-2.5 px-3 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-medium hover:bg-slate-50 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
                 >
-                  <FileCheck2 className="w-4 h-4" /> GST Bill (CA Audit)
+                  <FileText className="w-4 h-4 text-emerald-600" /> A4 Bill Print
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => openGstDialog(selected)}
+                disabled={loadingItems}
+                className="w-full mt-2 py-2.5 px-3 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
+              >
+                <FileCheck2 className="w-4 h-4" /> GST Bill (CA Audit)
+              </button>
             </div>
           </div>
         </div>

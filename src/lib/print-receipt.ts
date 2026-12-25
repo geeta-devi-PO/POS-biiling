@@ -641,3 +641,299 @@ export function printGstInvoice({
   win.document.close();
   win.focus();
 }
+
+export function printA4Bill({ bill, items, shop }: PrintOptions) {
+  const money = (v: number) => formatMoney(v, shop);
+  const grossSubtotal = round2(bill.subtotal);
+  const discountAmt = round2(Math.max(bill.discount, 0));
+  const offerTotal = round2(Math.max(grossSubtotal - discountAmt, 0));
+  const taxTotal = round2(Math.max(bill.tax, 0));
+  const grandTotal = round2(bill.total);
+  const effectiveTaxRate =
+    offerTotal > 0 && taxTotal > 0
+      ? round2((taxTotal / offerTotal) * 100)
+      : shop?.tax_rate ?? 5;
+  const amountWords = formatAmountInWords(grandTotal, shop?.currency_code ?? 'INR');
+  const billDate = new Date(bill.created_at).toLocaleString('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
+  const normalizedItems: BillItem[] =
+    items.length > 0
+      ? items
+      : [
+          {
+            product_id: null,
+            product_name: `Bill Items (${bill.bill_number})`,
+            quantity: 1,
+            unit_price: grossSubtotal,
+            line_total: grossSubtotal,
+          },
+        ];
+
+  const rowsHtml = normalizedItems
+    .map(
+      (item, idx) => `
+        <tr>
+          <td class="center">${idx + 1}</td>
+          <td><strong>${escapeHtml(item.product_name)}</strong></td>
+          <td class="num">${item.quantity}</td>
+          <td class="num">${money(item.unit_price)}</td>
+          <td class="num strong">${money(item.line_total)}</td>
+        </tr>`
+    )
+    .join('');
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>A4 Bill - ${escapeHtml(bill.bill_number)}</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+    color: #0f172a;
+    background: #f1f5f9;
+    padding: 20px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .toolbar {
+    max-width: 210mm;
+    margin: 0 auto 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #0f172a;
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 10px;
+  }
+  .toolbar-actions { display: flex; gap: 8px; }
+  .btn {
+    border: 0;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-primary { background: #10b981; color: #022c22; }
+  .btn-secondary { background: #334155; color: #f8fafc; }
+  .sheet {
+    max-width: 210mm;
+    margin: 0 auto;
+    background: #fff;
+    border: 1.5px solid #0f172a;
+    padding: 14mm;
+  }
+  .header-band {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid #0f172a;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+  }
+  .shop-title { font-size: 20px; font-weight: 800; color: #0f172a; }
+  .doc-badge {
+    border: 1px solid #0f172a;
+    padding: 4px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid #cbd5e1;
+    margin-bottom: 12px;
+  }
+  .box { padding: 10px 12px; }
+  .box + .box { border-left: 1px solid #cbd5e1; }
+  .box-label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #475569;
+    margin-bottom: 4px;
+  }
+  .kv { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 3px; }
+  .kv span:first-child { color: #475569; }
+  .kv span:last-child { font-weight: 600; text-align: right; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 12px;
+  }
+  th, td {
+    border: 1px solid #cbd5e1;
+    padding: 7px 9px;
+    vertical-align: top;
+  }
+  th {
+    background: #f8fafc;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #334155;
+    text-align: left;
+  }
+  .center { text-align: center; }
+  .num { text-align: right; white-space: nowrap; }
+  .strong { font-weight: 700; }
+  .summary-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 0.8fr;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .words-box {
+    border: 1px solid #cbd5e1;
+    padding: 10px 12px;
+  }
+  .totals-table { margin-bottom: 0; }
+  .grand-row td {
+    background: #0f172a;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .footer-sign {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    border-top: 1px solid #cbd5e1;
+    padding-top: 14px;
+    margin-top: 10px;
+  }
+  .sign-line {
+    min-width: 180px;
+    text-align: right;
+    font-size: 11px;
+  }
+  .copyright {
+    text-align: center;
+    font-size: 10px;
+    color: #64748b;
+    margin-top: 14px;
+  }
+  @page { size: A4; margin: 10mm; }
+  @media print {
+    body { background: #fff; padding: 0; }
+    .toolbar { display: none !important; }
+    .sheet { border: 1.5px solid #0f172a; max-width: none; width: 100%; }
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <div>
+      <strong>A4 Bill / Invoice</strong>
+      <span style="margin-left:10px;font-size:11px;color:#94a3b8;">${escapeHtml(bill.bill_number)}</span>
+    </div>
+    <div class="toolbar-actions">
+      <button type="button" class="btn btn-primary" onclick="window.print()">Print / Save PDF</button>
+      <button type="button" class="btn btn-secondary" onclick="window.close()">Close</button>
+    </div>
+  </div>
+
+  <div class="sheet">
+    <div class="header-band">
+      <div>
+        <div class="shop-title">${escapeHtml(shop?.name ?? 'My Shop')}</div>
+        ${shop?.address ? `<p>${escapeHtml(shop.address)}</p>` : ''}
+        ${shop?.phone ? `<p>Mobile: ${escapeHtml(shop.phone)}</p>` : ''}
+        ${shop?.gst_number ? `<p><strong>GSTIN:</strong> <span class="mono">${escapeHtml(shop.gst_number)}</span></p>` : ''}
+        ${shop?.fssai_number ? `<p><strong>FSSAI:</strong> <span class="mono">${escapeHtml(shop.fssai_number)}</span></p>` : ''}
+      </div>
+      <div class="doc-badge">RETAIL BILL / INVOICE</div>
+    </div>
+
+    <div class="grid-2">
+      <div class="box">
+        <div class="box-label">Customer Details</div>
+        <p class="strong">${escapeHtml(bill.customer_name || 'Walk-in Customer')}</p>
+        ${bill.customer_phone ? `<p>Mobile: ${escapeHtml(bill.customer_phone)}</p>` : ''}
+      </div>
+      <div class="box">
+        <div class="box-label">Bill Details</div>
+        <div class="kv"><span>Bill No.</span><span class="mono">${escapeHtml(bill.bill_number)}</span></div>
+        <div class="kv"><span>Date &amp; Time</span><span>${escapeHtml(billDate)}</span></div>
+        <div class="kv"><span>Payment Mode</span><span>${escapeHtml(bill.payment_method)}</span></div>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th class="center" style="width:42px;">Sr.</th>
+          <th>Item Description</th>
+          <th class="num" style="width:72px;">Qty</th>
+          <th class="num" style="width:110px;">Unit Rate</th>
+          <th class="num" style="width:120px;">Line Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rowsHtml}
+      </tbody>
+    </table>
+
+    <div class="summary-grid">
+      <div class="words-box">
+        <div class="box-label">Amount in Words</div>
+        <p class="strong">${escapeHtml(amountWords)}</p>
+      </div>
+      <table class="totals-table">
+        <tbody>
+          <tr><td>Total Price</td><td class="num">${money(grossSubtotal)}</td></tr>
+          ${
+            discountAmt > 0
+              ? `<tr><td>Discount</td><td class="num">-${money(discountAmt)}</td></tr>
+                 <tr><td>Offer Price</td><td class="num">${money(offerTotal)}</td></tr>`
+              : ''
+          }
+          <tr><td>Tax (${effectiveTaxRate}%)</td><td class="num">${money(taxTotal)}</td></tr>
+          <tr class="grand-row"><td>GRAND TOTAL</td><td class="num">${money(grandTotal)}</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="footer-sign">
+      <div style="font-size:11px;color:#475569;">
+        <p class="strong" style="color:#0f172a;">Thank you! Visit again!</p>
+        <p>Please check items &amp; bill amount before leaving the counter.</p>
+      </div>
+      <div class="sign-line">
+        <p class="strong" style="margin-bottom:28px;">For ${escapeHtml(shop?.name ?? 'My Shop')}</p>
+        <p style="border-top:1px solid #cbd5e1;padding-top:4px;color:#475569;">Authorised Signatory</p>
+      </div>
+    </div>
+
+    <p class="copyright">
+      Business Buddy POS &middot; All rights reserved by BB.com since 2026.
+    </p>
+  </div>
+
+  <script>
+    window.addEventListener('load', () => {
+      setTimeout(() => { window.print(); }, 150);
+    });
+  </script>
+</body>
+</html>`;
+
+  const win = window.open('', '_blank', 'width=940,height=820');
+  if (!win) {
+    alert('Please allow pop-ups to print the A4 bill.');
+    return;
+  }
+  win.document.write(html);
+  win.document.close();
+  win.focus();
+}
