@@ -163,24 +163,28 @@ const COLUMN_ALIASES = {
 } as const;
 
 export const SUMMARY_OR_HEADER_RE =
-  /^(totals?|grand\s*total|sub\s*total|gross\s*subtotal|taxable\s*value|net\s*amount|round\s*off|cgst|sgst|igst|utgst|gst|discount|disc|amount\s*in\s*words|terms|authorized\s*signatory|for\s+.+|tax\s*invoice|invoice\s*no\.?|bill\s*no\.?|date|place\s*of\s*supply|customer\s*name|mobile|payment\s*mode|bill\s*to|ship\s*to|particulars|description|s\.?no\.?|sl\.?no\.?)$/i;
+/^(totals?|grand\s*total|sub\s*total|gross\s*subtotal|taxable\s*value|net\s*amount|round\s*off|cgst|sgst|igst|utgst|gst|discount|disc|amount\s*in\s*words|terms|authorized\s*signatory|for\s+.+|tax\s*invoice|invoice\s*no\.?|bill\s*no\.?|bill\s*form|bought\s*of|sold\s*to|messrs|qnty\.?|particulars|rate|amount|date|place\s*of\s*supply|customer\s*name|mobile|payment\s*mode|bill\s*to|ship\s*to|description|s\.?no\.?|sl\.?no\.?|कुल\s*जोड़|रकम|दर|संख्या|विवरण|हस्ताक्षर|धन्यवाद|क्रेता|विक्रेता|सर्वश्री)$/i;
 
 const SUBCATEGORY_KEYWORDS: [RegExp, string][] = [
-  [/\bt[-\s]?shirt\b/i, 'T-Shirt'],
+  [/\bt[-\s]?shirt\b|टी[-\s]?शर्ट/i, 'T-Shirt'],
   [/\bpolo\b/i, 'T-Shirt'],
-  [/\bjeans\b/i, 'Jeans'],
-  [/\btrousers?\b/i, 'Trousers'],
-  [/\bpants?\b/i, 'Trousers'],
-  [/\bshirt\b/i, 'Shirt'],
-  [/\bkurti\b/i, 'Kurti'],
-  [/\bkurta\b/i, 'Kurta'],
-  [/\bpalazzo\b/i, 'Palazzo Set'],
-  [/\bsaree\b/i, 'Saree'],
-  [/\bhoodie\b/i, 'Hoodie'],
-  [/\bsweater\b/i, 'Sweater'],
-  [/\bshawl\b/i, 'Shawl'],
-  [/\bjacket\b/i, 'Jacket'],
-  [/\bdress\b/i, 'Dress'],
+  [/\bjeans\b|जींस|जीन्स/i, 'Jeans'],
+  [/\btrousers?\b|ट्राउजर/i, 'Trousers'],
+  [/\bpants?\b|पैंट/i, 'Trousers'],
+  [/\bshirt\b|शर्ट/i, 'Shirt'],
+  [/\bkurti\b|कुर्ती/i, 'Kurti'],
+  [/\bkurta\b|कुर्ता/i, 'Kurta'],
+  [/\bpalazzo\b|प्लाजो/i, 'Palazzo Set'],
+  [/\bsaree\b|साड़ी/i, 'Saree'],
+  [/\bhoodie\b|हुडी/i, 'Hoodie'],
+  [/\bsweater\b|स्वेटर/i, 'Sweater'],
+  [/\bcardigan\b|कार्डिगन|काडिगन/i, 'Cardigan'],
+  [/\bjacket\b|जैकेट|जाकिट/i, 'Jacket'],
+  [/\bupper\b|अपर/i, 'Upper'],
+  [/\bharem\b|हरम|हरेम/i, 'Harem'],
+  [/\btop\b|टॉप|टॉप्स/i, 'Tops'],
+  [/\bshawl\b|शॉल/i, 'Shawl'],
+  [/\bdress\b|ड्रेस/i, 'Dress'],
 ];
 
 function normalizeHeader(header: string): string {
@@ -296,6 +300,12 @@ export function inferItemMetadata(name: string): {
   if (!unitLabel) {
     const weightMatch = name.match(/\b(\d+(?:\.\d+)?\s*(?:kg|g|gm|ml|l))\b/i);
     if (weightMatch) unitLabel = weightMatch[1];
+  }
+  if (!unitLabel) {
+    const garmentSizeMatch = name.match(
+      /\b((?:xs|xxl|3xl|xl|s|m|l)(?:-\d{1,2})?|\d{2}-\d{2}|\d{2}-0|28|30|32|34|36|38|40|42|44)\b/i
+    );
+    if (garmentSizeMatch) unitLabel = garmentSizeMatch[1].toUpperCase();
   }
 
   return { category, subCategory, unitLabel };

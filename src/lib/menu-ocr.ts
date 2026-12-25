@@ -8,12 +8,27 @@ import {
 } from '@/lib/product-import';
 
 export type ParsedMenuItem = ImportProductRow;
+export type OcrScanMode = 'handwritten_multi' | 'handwritten_eng' | 'printed';
 
 const NOISE_PATTERN =
-  /\b(gst|gstin|cgst|sgst|igst|utgst|fssai|ph|phone|mob|mobile|tel|call|address|road|street|nagar|email|www\.|http|@|thank you|welcome|open|timings|home delivery|parcel|packing|invoice|place of supply|payment mode|amount in words|rupees|authorized signatory|terms &|exchange policy|gross subtotal|taxable value|grand total|round off)\b/i;
+/\b(gst|gstin|cgst|sgst|igst|utgst|fssai|ph|phone|mob|mobile|tel|call|address|road|street|nagar|email|www\.|http|@|thank you|welcome|open|timings|home delivery|parcel|packing|invoice|place of supply|payment mode|amount in words|rupees|authorized signatory|terms &|exchange policy|gross subtotal|taxable value|grand total|round off|bill form|bought of|sold to|messrs|goods once sold|will not be taken back|interest @|e\.?\s*&\s*o\.?\s*e\.?|signature)\b|धन्यवाद|भूल चूक|हस्ताक्षर|विक्रेता|क्रेता|सर्वश्री|क्रमांक|तिथि|कुल जोड़/i;
 
 const TABLE_HEADER_PATTERN =
-  /\b(s\.?no\.?|sl\.?no\.?|particulars|hsn|sac)\b.*\b(qty|quantity|rate|price|total|amount)\b/i;
+/(?:\b(s\.?no\.?|sl\.?no\.?|particulars|hsn|sac|qnty|qty|quantity)\b.*\b(qty|quantity|particulars|rate|price|total|amount)\b|संख्या.*विवरण|विवरण.*दर)/i;
+
+const DEVANAGARI_DIGITS = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
+
+function normalizeDigits(input: string): string {
+  return input.replace(/[०-९]/g, (ch) => {
+    const idx = DEVANAGARI_DIGITS.indexOf(ch);
+    return idx >= 0 ? String(idx) : ch;
+  });
+}
+
+function hasEnoughLetters(text: string): boolean {
+  const letters = text.match(/\p{L}/gu);
+  return Boolean(letters && letters.length >= 2);
+}
 
 function toTitleCase(input: string): string {
   return input
@@ -23,8 +38,8 @@ function toTitleCase(input: string): string {
 
 function cleanItemName(raw: string): string {
   return raw
+    .replace(/^[✓✔√•·|]+\s*/g, '')
     .replace(/^\d{1,3}[.)]\s*/, '')
-    .replace(/^\d{1,2}\s+(?=[A-Za-z])/, '')
     .replace(/[\s.|•·\-–—_:]+$/g, '')
     .replace(/^[\s.|•·\-–—_:]+/g, '')
     .replace(/\s{2,}/g, ' ')
@@ -32,7 +47,7 @@ function cleanItemName(raw: string): string {
 }
 
 function parseNumberToken(token: string): number | null {
-  const cleaned = token.replace(/[^0-9.]/g, '');
+  const cleaned = normalizeDigits(token).replace(/[^0-9.]/g, '');
   if (!cleaned) return null;
   const val = parseFloat(cleaned);
   return Number.isFinite(val) ? val : null;
@@ -41,7 +56,7 @@ function parseNumberToken(token: string): number | null {
 function splitTwoColumnSegments(line: string): string[] {
   // Split menu lines with two items side-by-side (e.g. "Plain Dosa 60    Masala Dosa 90")
   const match = line.match(
-    /^([A-Za-z].+?\d+(?:\.\d{1,2})?\s*(?:\/-)?)\s{3,}([A-Za-z].+?\d+(?:\.\d{1,2})?\s*(?:\/-)?)$/
+    /^ (\p{ L }.+?\d + (?: \.\d{ 1, 2}) ?\s* (?: \/-)?)\s{3,}(\p{L}.+?\d+(?:\.\d{1,2})?\s*(?:\/-)?)$/u
   );
   if (match) return [match[1], match[2]];
   return [line];
@@ -54,15 +69,73 @@ interface ParsedLineData {
   isInvoiceRow?: boolean;
 }
 
+function tryParseLeftQtyBillRow(trimmed: string): ParsedLineData | null {
+  // Matches handwritten/wholesale bills:
+  // "4p कार्डिगन 265 1060" / "6p 30-34 अपर 255 1530" / "4p Cotton Kurta 265 1060" / "3n 42 Harem 130"
+  const cleanLine = normalizeDigits(trimmed).replace(/^[✓✔√•·|(\s]+/, '').trim();
+  const leftQtyMatch = cleanLine.match(
+    /^(\d{1,3})\s*(?:p|pc|pcs|n|nos?|प|पीस)?\s+(.+)$/i
+  );
+  if (!leftQtyMatch) return null;
+
+  const qty = parseInt(leftQtyMatch[1], 10);
+  if (!Number.isInteger(qty) || qty < 1 || qty > 5000) return null;
+
+  const rest = leftQtyMatch[2].trim();
+  // Do not treat weight-led names like "1 kg Sugar 60" as qty=1 name="kg Sugar"
+  if (/^(?:kg|g|gm|grams?|ml|l|ltr|litres?)\b/i.test(rest)) return null;
+
+  // Tail must end with 1 or 2 trailing numbers (Rate [Amount])
+  const tailMatch = rest.match(
+    /^(.*?\S)\s+((?:(?:₹|Rs\.?|INR)?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?\s*(?:\/-)?\s+){0,2}(?:₹|Rs\.?|INR)?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?\s*(?:\/-)?)$/i
+  );
+  if (!tailMatch) return null;
+
+  const rawName = cleanItemName(tailMatch[1]);
+  if (!rawName || !hasEnoughLetters(rawName)) return null;
+  if (SUMMARY_OR_HEADER_RE.test(rawName) || NOISE_PATTERN.test(rawName)) return null;
+
+  const nums = tailMatch[2]
+    .trim()
+    .split(/\s+/)
+    .map(parseNumberToken)
+    .filter((n): n is number => n !== null && n > 0 && n <= 999999);
+
+  if (nums.length === 0) return null;
+
+  let rate = nums[0];
+  if (nums.length >= 2) {
+    const candidateRate = nums[nums.length - 2];
+    const candidateAmt = nums[nums.length - 1];
+    // Validate qty * rate ≈ amount; otherwise trust rate if plausible, or derive from amount / qty
+    if (
+      candidateRate > 0 &&
+      candidateRate <= 99999 &&
+      Math.abs(qty * candidateRate - candidateAmt) <= Math.max(5, candidateAmt * 0.15)
+    ) {
+      rate = candidateRate;
+    } else if (candidateRate > 0 && candidateRate <= 99999) {
+      rate = candidateRate;
+    }
+  } else if (nums.length === 1 && qty > 1 && nums[0] > qty * 50 && nums[0] % qty === 0) {
+    // Only single total amount scanned (e.g. "4p Cardigan 1060")
+    rate = nums[0] / qty;
+  }
+
+  if (rate <= 0 || rate > 99999) return null;
+  return { name: rawName, price: rate, stock: qty, isInvoiceRow: true };
+}
+
 function tryParseInvoiceRow(trimmed: string): ParsedLineData | null {
   // Match lines ending with 2+ numeric columns (e.g. "1 Men's Shirt (L, Navy) 6205 12 1,000.00 ... 11,340.00")
-  const tailMatch = trimmed.match(
+  const normalized = normalizeDigits(trimmed);
+  const tailMatch = normalized.match(
     /^(.*?\S)\s+((?:(?:₹|Rs\.?|INR|\$|€|£)?\s*-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?\s*(?:\/-)?\s+){1,}(?:₹|Rs\.?|INR|\$|€|£)?\s*-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?\s*(?:\/-)?)$/i
   );
   if (!tailMatch) return null;
 
   const rawName = cleanItemName(tailMatch[1]);
-  if (!rawName || rawName.length < 2 || !/[a-zA-Z]{2,}/.test(rawName)) return null;
+  if (!rawName || !hasEnoughLetters(rawName)) return null;
   if (SUMMARY_OR_HEADER_RE.test(rawName) || NOISE_PATTERN.test(rawName)) return null;
 
   const tokens = tailMatch[2].trim().split(/\s+/);
@@ -138,7 +211,7 @@ function tryParseInvoiceRow(trimmed: string): ParsedLineData | null {
 }
 
 function tryParseItemSegment(segment: string): ParsedLineData | null {
-  const trimmed = segment.trim();
+  const trimmed = normalizeDigits(segment).trim();
   if (!trimmed || NOISE_PATTERN.test(trimmed) || TABLE_HEADER_PATTERN.test(trimmed)) {
     return null;
   }
@@ -146,7 +219,11 @@ function tryParseItemSegment(segment: string): ParsedLineData | null {
   // Reject likely standalone phone numbers (7+ consecutive digits with no spaces)
   if (/\b\d{7,}\b/.test(trimmed.replace(/[-]/g, ''))) return null;
 
-  // First try multi-column bill/invoice row extraction
+  // First try left-quantity handwritten bill rows (e.g. "4p कार्डिगन 265 1060")
+  const leftQtyRow = tryParseLeftQtyBillRow(trimmed);
+  if (leftQtyRow) return leftQtyRow;
+
+  // Next try multi-column bill/invoice row extraction
   const invoiceRow = tryParseInvoiceRow(trimmed);
   if (invoiceRow) return invoiceRow;
 
@@ -159,7 +236,7 @@ function tryParseItemSegment(segment: string): ParsedLineData | null {
   const rawName = cleanItemName(priceMatch[1]);
   const price = parseNumberToken(priceMatch[2]);
 
-  if (!rawName || rawName.length < 2 || !/[a-zA-Z]{2,}/.test(rawName)) return null;
+  if (!rawName || !hasEnoughLetters(rawName)) return null;
   if (SUMMARY_OR_HEADER_RE.test(rawName) || NOISE_PATTERN.test(rawName)) return null;
   if (price === null || price <= 0 || price > 99999) return null;
 
@@ -167,13 +244,13 @@ function tryParseItemSegment(segment: string): ParsedLineData | null {
 }
 
 function looksLikeCategoryHeader(line: string): string | null {
-  const trimmed = cleanItemName(line);
+  const trimmed = cleanItemName(normalizeDigits(line));
   if (!trimmed || trimmed.length < 3 || trimmed.length > 36) return null;
   if (NOISE_PATTERN.test(trimmed) || SUMMARY_OR_HEADER_RE.test(trimmed) || TABLE_HEADER_PATTERN.test(trimmed)) {
     return null;
   }
   if (/\d/.test(trimmed)) return null;
-  if (!/[a-zA-Z]{3,}/.test(trimmed)) return null;
+  if (!hasEnoughLetters(trimmed)) return null;
   if (/[!?]/.test(trimmed) || trimmed.split(/\s+/).length > 4) return null;
   return toTitleCase(trimmed);
 }
@@ -187,10 +264,13 @@ export function parseMenuText(
 ): ParsedMenuItem[] {
   const usedSkus = new Set(existingProducts.map((p) => p.sku.toUpperCase()));
   const existingNames = new Set(existingProducts.map((p) => p.name.trim().toLowerCase()));
+  const normalizedAll = normalizeDigits(rawText);
   const hasInvoiceDocHints =
-    /\b(tax\s*invoice|invoice\s*no|hsn|cgst|sgst|igst|taxable)\b/i.test(rawText);
+  /\b(tax\s*invoice|invoice\s*no|bill\s*form|qnty|particulars|rate|amount|hsn|cgst|sgst|igst|taxable)\b|रकम|दर|संख्या|कुल/i.test(
+    normalizedAll
+  );
 
-  const lines = rawText
+  const lines = normalizedAll
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
@@ -202,7 +282,7 @@ export function parseMenuText(
     if (TABLE_HEADER_PATTERN.test(line) || NOISE_PATTERN.test(line)) continue;
 
     // Only split 2-column menu lines if the line doesn't look like a numbered invoice row
-    const segments = /^\d+[.)]?\s+/.test(line) ? [line] : splitTwoColumnSegments(line);
+    const segments = /^\d+[a-zA-Z.]?\s+/.test(line) ? [line] : splitTwoColumnSegments(line);
     let parsedAny = false;
 
     for (const seg of segments) {
@@ -250,24 +330,115 @@ export function parseMenuText(
   return items;
 }
 
+async function preprocessHandwrittenImage(file: File): Promise<Blob | File> {
+  if (typeof document === 'undefined') return file;
+  try {
+    const bitmap =
+      typeof createImageBitmap === 'function' ? await createImageBitmap(file) : null;
+    if (!bitmap) return file;
+
+    const maxDim = 1800;
+    const minDim = 1200;
+    const longest = Math.max(bitmap.width, bitmap.height);
+    let scale = 1;
+    if (longest > maxDim) scale = maxDim / longest;
+    else if (longest < minDim) scale = Math.min(2, minDim / longest);
+
+    const w = Math.max(1, Math.round(bitmap.width * scale));
+    const h = Math.max(1, Math.round(bitmap.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) {
+      bitmap.close();
+      return file;
+    }
+
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    bitmap.close();
+
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    const hist = new Uint32Array(256);
+
+    // Weight red higher so pink/red bill gridlines fade while blue/black ink stays dark
+    const lumas = new Uint8Array(w * h);
+    for (let i = 0, p = 0; i < data.length; i += 4, p += 1) {
+      const lum = Math.min(
+        255,
+        Math.round(0.5 * data[i] + 0.35 * data[i + 1] + 0.15 * data[i + 2])
+      );
+      lumas[p] = lum;
+      hist[lum] += 1;
+    }
+
+    const total = w * h;
+    let acc = 0;
+    let low = 0;
+    let high = 255;
+    for (let v = 0; v < 256; v += 1) {
+      acc += hist[v];
+      if (low === 0 && acc >= total * 0.03) low = v;
+      if (acc >= total * 0.88) {
+        high = v;
+        break;
+      }
+    }
+    const span = Math.max(high - low, 24);
+
+    for (let i = 0, p = 0; i < data.length; i += 4, p += 1) {
+      const norm = Math.min(1, Math.max(0, (lumas[p] - low) / span));
+      const boosted = Math.round(Math.pow(norm, 1.25) * 255);
+      data[i] = boosted;
+      data[i + 1] = boosted;
+      data[i + 2] = boosted;
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/png')
+    );
+    return blob ?? file;
+  } catch {
+    return file;
+  }
+}
+
 export async function extractTextFromMenuImage(
   file: File,
-  onProgress?: (pct: number, status: string) => void
+  onProgress?: (pct: number, status: string) => void,
+  mode: OcrScanMode = 'handwritten_multi'
 ): Promise<string> {
   const { createWorker } = await import('tesseract.js');
-  const worker = await createWorker('eng', undefined, {
-    logger: (msg) => {
-      if (onProgress && typeof msg.progress === 'number') {
-        onProgress(Math.round(msg.progress * 100), msg.status || 'Processing');
-      }
-    },
-  });
+  const lang = mode === 'handwritten_multi' ? 'eng+hin' : 'eng';
+  const input =
+    mode === 'printed' ? file : await preprocessHandwrittenImage(file);
+
+  const runWithLang = async (targetLang: string) => {
+    const worker = await createWorker(targetLang, undefined, {
+      logger: (msg) => {
+        if (onProgress && typeof msg.progress === 'number') {
+          onProgress(Math.round(msg.progress * 100), msg.status || 'Processing');
+        }
+      },
+    });
+    try {
+      await worker.setParameters({ preserve_interword_spaces: '1' });
+      const result = await worker.recognize(input);
+      return result.data.text ?? '';
+    } finally {
+      await worker.terminate();
+    }
+  };
 
   try {
-    await worker.setParameters({ preserve_interword_spaces: '1' });
-    const result = await worker.recognize(file);
-    return result.data.text ?? '';
-  } finally {
-    await worker.terminate();
+    return await runWithLang(lang);
+  } catch (err) {
+    if (lang !== 'eng') {
+      return await runWithLang('eng');
+    }
+    throw err;
   }
 }

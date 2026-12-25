@@ -354,7 +354,7 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
             onClick={() => setShowMenuImport(true)}
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors"
           >
-            <ImagePlus className="w-4 h-4" /> Import Menu / Bill
+            <ImagePlus className="w-4 h-4" /> Import Handwritten / Bill Photo
           </button>
           <button
             onClick={openCreate}
@@ -423,10 +423,10 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                         </button>
                         <span
                           className={`w-12 text-center font-medium ${p.stock === 0
-                              ? 'text-red-500'
-                              : low
-                                ? 'text-amber-600'
-                                : 'text-slate-900'
+                            ? 'text-red-500'
+                            : low
+                              ? 'text-amber-600'
+                              : 'text-slate-900'
                             }`}
                         >
                           {p.stock}
@@ -480,7 +480,7 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                             onClick={() => setShowMenuImport(true)}
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50"
                           >
-                            <ImagePlus className="w-3.5 h-3.5" /> Import Menu / Bill
+                            <ImagePlus className="w-3.5 h-3.5" /> Import Handwritten / Bill Photo
                           </button>
                           <button
                             onClick={openCreate}
@@ -567,11 +567,10 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                           key={c}
                           type="button"
                           onClick={() => setForm({ ...form, category: c })}
-                          className={`px-2 py-0.5 rounded-md text-[11px] border transition-colors ${
-                            form.category === c
+                          className={`px-2 py-0.5 rounded-md text-[11px] border transition-colors ${form.category === c
                               ? 'bg-slate-900 text-white border-slate-900'
                               : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-400'
-                          }`}
+                            }`}
                         >
                           {c}
                         </button>
@@ -600,11 +599,10 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                           key={sc}
                           type="button"
                           onClick={() => setForm({ ...form, subCategory: sc })}
-                          className={`px-2 py-0.5 rounded-md text-[11px] border transition-colors ${
-                            form.subCategory === sc
+                          className={`px-2 py-0.5 rounded-md text-[11px] border transition-colors ${form.subCategory === sc
                               ? 'bg-slate-900 text-white border-slate-900'
                               : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-400'
-                          }`}
+                            }`}
                         >
                           {sc}
                         </button>
@@ -623,11 +621,10 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                     <button
                       type="button"
                       onClick={toggleMultiMode}
-                      className={`text-[11px] font-medium px-2 py-0.5 rounded-md border transition-colors ${
-                        multiVariant
+                      className={`text-[11px] font-medium px-2 py-0.5 rounded-md border transition-colors ${multiVariant
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                           : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-400'
-                      }`}
+                        }`}
                     >
                       {multiVariant ? 'Multi-size ON (pick multiple)' : '+ Add multiple sizes'}
                     </button>
@@ -654,11 +651,10 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                           key={u}
                           type="button"
                           onClick={() => setForm({ ...form, unitLabel: u })}
-                          className={`px-2.5 py-0.5 rounded-md text-[11px] border transition-colors ${
-                            form.unitLabel === u
+                          className={`px-2.5 py-0.5 rounded-md text-[11px] border transition-colors ${form.unitLabel === u
                               ? 'bg-emerald-600 text-white border-emerald-600'
                               : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-400'
-                          }`}
+                            }`}
                         >
                           {u}
                         </button>
@@ -677,11 +673,10 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                             key={u}
                             type="button"
                             onClick={() => toggleVariantSize(u)}
-                            className={`px-2.5 py-0.5 rounded-md text-[11px] border transition-colors ${
-                              active
+                            className={`px-2.5 py-0.5 rounded-md text-[11px] border transition-colors ${active
                                 ? 'bg-emerald-600 text-white border-emerald-600'
                                 : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'
-                            }`}
+                              }`}
                           >
                             {u}
                           </button>
