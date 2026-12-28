@@ -2,81 +2,117 @@ import type { Bill, BillItem, Shop } from '@/lib/types';
 import { formatMoney } from '@/lib/shop-context';
 
 const KOT_PREF_KEY = 'bb_pos_print_kot';
+const POS_FONT_SIZE_KEY = 'bb_pos_print_font_size';
 
-export function isKotEnabled(): boolean {
-  try {
-    const raw = window.localStorage.getItem(KOT_PREF_KEY);
-    if (raw === null) return true; // Enabled by default
-    return raw === 'true';
-  } catch {
-    return true;
+export type PosFontSize = 10 | 12 | 14 | 16;
+
+export const DEFAULT_POS_FONT_SIZE: PosFontSize = 12;
+
+export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
+  { value: 10, label: 'Compact (10px)' },
+  { value: 12, label: 'Standard (12px)' },
+  { value: 14, label: 'Large (14px)' },
+  { value: 16, label: 'Extra Large (16px)' },
+];
+
+  export function normalizePosFontSize(size?: number | null): PosFontSize {
+    if (size === 10 || size === 12 || size === 14 || size === 16) return size;
+    return DEFAULT_POS_FONT_SIZE;
   }
-}
 
-export function setKotEnabled(enabled: boolean): void {
-  try {
-    window.localStorage.setItem(KOT_PREF_KEY, enabled ? 'true' : 'false');
-  } catch {
-    // Ignore storage errors
+  export function getPosFontSize(shop?: Shop | null): PosFontSize {
+    if (shop?.pos_font_size !== undefined && shop?.pos_font_size !== null) {
+      return normalizePosFontSize(shop.pos_font_size);
+    }
+    try {
+      const raw = Number(window.localStorage.getItem(POS_FONT_SIZE_KEY));
+      if (raw === 10 || raw === 12 || raw === 14 || raw === 16) return raw;
+      return DEFAULT_POS_FONT_SIZE;
+    } catch {
+      return DEFAULT_POS_FONT_SIZE;
+    }
   }
-}
 
-function getKotToken(billNumber: string): string {
-  const parts = (billNumber || '').split('-').filter(Boolean);
-  const tail = parts[parts.length - 1] ?? billNumber;
-  return tail || '001';
-}
+  export function setPosFontSize(size: PosFontSize): void {
+    try {
+      window.localStorage.setItem(POS_FONT_SIZE_KEY, String(size));
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
-interface PrintOptions {
-  bill: Bill;
-  items: BillItem[];
-  shop: Shop | null;
-  includeKot?: boolean;
-  kotNote?: string;
-}
+  export function isKotEnabled(): boolean {
+    try {
+      const raw = window.localStorage.getItem(KOT_PREF_KEY);
+      if (raw === null) return true; // Enabled by default
+      return raw === 'true';
+    } catch {
+      return true;
+    }
+  }
 
-export interface KotPrintOptions {
-  bill?: Bill;
-  customerName?: string;
-  items: Pick<BillItem, 'product_name' | 'quantity'>[];
-  shop: Shop | null;
-  kotNote?: string;
-}
+  export function setKotEnabled(enabled: boolean): void {
+    try {
+      window.localStorage.setItem(KOT_PREF_KEY, enabled ? 'true' : 'false');
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
-function renderKotSectionHtml({
-  bill,
-  customerName,
-  items,
-  shop,
-  kotNote,
-  withCutHeader,
-}: KotPrintOptions & { withCutHeader: boolean }): string {
-  const now = new Date();
-  const billRef =
-    bill?.bill_number ??
-    `ORD-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
-  const token = bill ? getKotToken(bill.bill_number) : billRef.replace(/^ORD-/, '');
-  const totalQty = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
-  const noteClean = (kotNote || '').trim();
-  const timeText = bill ? new Date(bill.created_at).toLocaleString('en-IN') : now.toLocaleString('en-IN');
-  const displayCustomer = bill?.customer_name || customerName || 'Walk-in';
+  function getKotToken(billNumber: string): string {
+    const parts = (billNumber || '').split('-').filter(Boolean);
+    const tail = parts[parts.length - 1] ?? billNumber;
+    return tail || '001';
+  }
 
-  const kotRows = items
-    .map(
-      (item) => `
+  interface PrintOptions {
+    bill: Bill;
+    items: BillItem[];
+    shop: Shop | null;
+    includeKot?: boolean;
+    kotNote?: string;
+    fontSize?: PosFontSize;
+  }
+
+  export interface KotPrintOptions {
+    bill?: Bill;
+    customerName?: string;
+    items: Pick<BillItem, 'product_name' | 'quantity'>[];
+    shop: Shop | null;
+    kotNote?: string;
+    fontSize?: PosFontSize;
+  }
+
+  function renderKotSectionHtml({
+    bill,
+    items,
+    shop,
+    kotNote,
+    withCutHeader,
+  }: KotPrintOptions & { withCutHeader: boolean }): string {
+    const now = new Date();
+    const billRef =
+      bill?.bill_number ??
+      `ORD-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+    const token = bill ? getKotToken(bill.bill_number) : billRef.replace(/^ORD-/, '');
+    const totalQty = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
+    const noteClean = (kotNote || '').trim();
+
+    const kotRows = items
+      .map(
+        (item) => `
         <tr class="kot-item-row">
           <td class="kot-qty">${item.quantity}</td>
           <td class="kot-name">${escapeHtml(item.product_name)}</td>
         </tr>`
-    )
-    .join('');
+      )
+      .join('');
 
-  return `
-    ${
-      withCutHeader
+    return `
+    ${withCutHeader
         ? `<div class="kot-cut-line"><span>&#9986; - - - CUT HERE - KOT - - - &#9986;</span></div>`
         : ''
-    }
+      }
     <section class="kot-section${withCutHeader ? ' kot-page-break' : ''}">
       <div class="kot-shop-title">${escapeHtml(shop?.name ?? 'My Shop')}</div>
       <div class="kot-banner">KOT</div>
@@ -84,16 +120,10 @@ function renderKotSectionHtml({
         <span class="kot-token">KOT #${escapeHtml(token)}</span>
         <span class="kot-bill-ref">${escapeHtml(billRef)}</span>
       </div>
-      <div class="meta">
-        <div class="row"><span>Time</span><span>${timeText}</span></div>
-        <div class="row"><span>Customer</span><span>${escapeHtml(displayCustomer)}</span></div>
-        ${bill?.payment_method ? `<div class="row"><span>Mode</span><span>${escapeHtml(bill.payment_method)}</span></div>` : ''}
-        ${
-          noteClean
-            ? `<div class="kot-note-box"><strong>Table / Note:</strong> ${escapeHtml(noteClean)}</div>`
-            : ''
-        }
-      </div>
+      ${noteClean
+        ? `<div class="meta"><div class="kot-note-box"><strong>Table / Note:</strong> ${escapeHtml(noteClean)}</div></div>`
+        : ''
+      }
       <table class="kot-table">
         <thead>
           <tr>
@@ -113,24 +143,25 @@ function renderKotSectionHtml({
       <p class="thanks">Prepare promptly &middot; Check items before serving</p>
     </section>
   `;
-}
+  }
 
-export function printKot({ bill, customerName, items, shop, kotNote }: KotPrintOptions) {
-  const now = new Date();
-  const billRef =
-    bill?.bill_number ??
-    `ORD-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
-  const token = bill ? getKotToken(bill.bill_number) : billRef.replace(/^ORD-/, '');
-  const kotHtml = renderKotSectionHtml({
-    bill,
-    customerName,
-    items,
-    shop,
-    kotNote,
-    withCutHeader: false,
-  });
+  export function printKot({ bill, customerName, items, shop, kotNote, fontSize }: KotPrintOptions) {
+    const baseFont = fontSize ?? getPosFontSize(shop);
+    const now = new Date();
+    const billRef =
+      bill?.bill_number ??
+      `ORD-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+    const token = bill ? getKotToken(bill.bill_number) : billRef.replace(/^ORD-/, '');
+    const kotHtml = renderKotSectionHtml({
+      bill,
+      customerName,
+      items,
+      shop,
+      kotNote,
+      withCutHeader: false,
+    });
 
-  const html = `<!doctype html>
+    const html = `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8" />
@@ -143,17 +174,17 @@ export function printKot({ bill, customerName, items, shop, kotNote }: KotPrintO
     margin: 0 auto;
     padding: 6mm 4mm;
     color: #000;
-    font-size: 12px;
+    font-size: ${baseFont}px;
     line-height: 1.45;
   }
   .meta, .divider { border-bottom: 1px dashed #000; }
   .meta { padding: 6px 0; margin-bottom: 6px; }
   .divider { margin: 6px 0; }
   .row { display: flex; justify-content: space-between; gap: 6px; }
-  .thanks { text-align: center; margin-top: 10px; font-size: 11px; }
+  .thanks { text-align: center; margin-top: 10px; font-size: ${Math.max(baseFont - 1, 9)}px; }
   .kot-shop-title {
     text-align: center;
-    font-size: 16px;
+    font-size: ${baseFont + 4}px;
     font-weight: bold;
     letter-spacing: 1px;
     margin-bottom: 5px;
@@ -162,7 +193,7 @@ export function printKot({ bill, customerName, items, shop, kotNote }: KotPrintO
     background: #000;
     color: #fff;
     text-align: center;
-    font-size: 14px;
+    font-size: ${baseFont + 2}px;
     font-weight: bold;
     letter-spacing: 2px;
     padding: 4px;
@@ -176,22 +207,22 @@ export function printKot({ bill, customerName, items, shop, kotNote }: KotPrintO
     padding-bottom: 4px;
     margin-bottom: 4px;
   }
-  .kot-token { font-size: 18px; font-weight: bold; }
-  .kot-bill-ref { font-size: 11px; font-weight: bold; }
+  .kot-token { font-size: ${baseFont + 6}px; font-weight: bold; }
+  .kot-bill-ref { font-size: ${Math.max(baseFont - 1, 9)}px; font-weight: bold; }
   .kot-note-box {
     margin-top: 5px;
     border: 1px solid #000;
     padding: 4px 6px;
-    font-size: 12px;
+    font-size: ${baseFont}px;
     background: #f5f5f5;
   }
   .kot-table { width: 100%; border-collapse: collapse; margin-top: 4px; }
-  .kot-qty-h { text-align: left; width: 46px; font-size: 11px; border-bottom: 1px solid #000; padding-bottom: 3px; }
-  .kot-name-h { text-align: left; font-size: 11px; border-bottom: 1px solid #000; padding-bottom: 3px; }
+  .kot-qty-h { text-align: left; width: 46px; font-size: ${Math.max(baseFont - 1, 9)}px; border-bottom: 1px solid #000; padding-bottom: 3px; }
+  .kot-name-h { text-align: left; font-size: ${Math.max(baseFont - 1, 9)}px; border-bottom: 1px solid #000; padding-bottom: 3px; }
   .kot-item-row td { padding: 5px 0; border-bottom: 1px dotted #999; vertical-align: top; }
-  .kot-qty { font-size: 16px; font-weight: bold; width: 46px; }
-  .kot-name { font-size: 14px; font-weight: bold; }
-  .kot-summary { font-size: 13px; font-weight: bold; margin-top: 4px; }
+  .kot-qty { font-size: ${baseFont + 4}px; font-weight: bold; width: 46px; }
+  .kot-name { font-size: ${baseFont + 2}px; font-weight: bold; }
+  .kot-summary { font-size: ${baseFont + 1}px; font-weight: bold; margin-top: 4px; }
   @page { margin: 0; }
   @media print {
     body { width: 80mm; }
@@ -209,136 +240,138 @@ export function printKot({ bill, customerName, items, shop, kotNote }: KotPrintO
 </body>
 </html>`;
 
-  const win = window.open('', '_blank', 'width=420,height=560');
-  if (!win) {
-    alert('Please allow pop-ups to print KOT.');
-    return;
+    const win = window.open('', '_blank', 'width=420,height=560');
+    if (!win) {
+      alert('Please allow pop-ups to print KOT.');
+      return;
+    }
+    win.document.write(html);
+    win.document.close();
+    win.focus();
   }
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-}
 
-export interface GstInvoiceOptions {
-  bill: Bill;
-  items: BillItem[];
-  shop: Shop | null;
-  supplyType: 'intra' | 'inter';
-  buyerName: string;
-  buyerGstin: string;
-  buyerPhone: string;
-  buyerAddress: string;
-  placeOfSupply: string;
-  hsnCode: string;
-  auditNote: string;
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function round2(n: number): number {
-  return Math.round((n + Number.EPSILON) * 100) / 100;
-}
-
-const ONES = [
-  '',
-  'One',
-  'Two',
-  'Three',
-  'Four',
-  'Five',
-  'Six',
-  'Seven',
-  'Eight',
-  'Nine',
-  'Ten',
-  'Eleven',
-  'Twelve',
-  'Thirteen',
-  'Fourteen',
-  'Fifteen',
-  'Sixteen',
-  'Seventeen',
-  'Eighteen',
-  'Nineteen',
-];
-const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
-
-function twoDigitsToWords(n: number): string {
-  if (n < 20) return ONES[n] ?? '';
-  const t = TENS[Math.floor(n / 10)] ?? '';
-  const o = ONES[n % 10] ?? '';
-  return o ? `${t} ${o}` : t;
-}
-
-function threeDigitsToWords(n: number): string {
-  const h = Math.floor(n / 100);
-  const rem = n % 100;
-  const parts: string[] = [];
-  if (h > 0) parts.push(`${ONES[h]} Hundred`);
-  if (rem > 0) parts.push(twoDigitsToWords(rem));
-  return parts.join(' ');
-}
-
-function indianIntToWords(num: number): string {
-  if (num <= 0) return 'Zero';
-  const crore = Math.floor(num / 10000000);
-  const lakh = Math.floor((num % 10000000) / 100000);
-  const thousand = Math.floor((num % 100000) / 1000);
-  const rest = num % 1000;
-  const parts: string[] = [];
-  if (crore > 0) parts.push(`${indianIntToWords(crore)} Crore`);
-  if (lakh > 0) parts.push(`${twoDigitsToWords(lakh)} Lakh`);
-  if (thousand > 0) parts.push(`${twoDigitsToWords(thousand)} Thousand`);
-  if (rest > 0) parts.push(threeDigitsToWords(rest));
-  return parts.join(' ').trim();
-}
-
-function formatAmountInWords(amount: number, currencyCode: string): string {
-  const clean = round2(Math.max(amount, 0));
-  const whole = Math.floor(clean);
-  const fraction = Math.round((clean - whole) * 100);
-  const code = (currencyCode || 'INR').toUpperCase();
-  const unitName = code === 'INR' ? 'Rupees' : code;
-  const subUnit = code === 'INR' ? 'Paise' : 'Cents';
-  const wholeWords = indianIntToWords(whole);
-  if (fraction > 0) {
-    return `${unitName} ${wholeWords} and ${twoDigitsToWords(fraction)} ${subUnit} Only`;
+  export interface GstInvoiceOptions {
+    bill: Bill;
+    items: BillItem[];
+    shop: Shop | null;
+    supplyType: 'intra' | 'inter';
+    buyerName: string;
+    buyerGstin: string;
+    buyerPhone: string;
+    buyerAddress: string;
+    placeOfSupply: string;
+    hsnCode: string;
+    auditNote: string;
   }
-  return `${unitName} ${wholeWords} Only`;
-}
 
-export function printReceipt({
-  bill,
-  items,
-  shop,
-  includeKot,
-  kotNote,
-}: PrintOptions) {
-  const money = (v: number) => formatMoney(v, shop);
-  const taxRatePct = shop?.tax_rate ?? 5;
-  const shouldIncludeKot = includeKot ?? Boolean(shop?.kot_enabled);
+  function escapeHtml(text: string): string {
+    return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
 
-  const rows = items
-    .map(
-      (item) => `
+  function round2(n: number): number {
+    return Math.round((n + Number.EPSILON) * 100) / 100;
+  }
+
+  const ONES = [
+    '',
+    'One',
+    'Two',
+    'Three',
+    'Four',
+    'Five',
+    'Six',
+    'Seven',
+    'Eight',
+    'Nine',
+    'Ten',
+    'Eleven',
+    'Twelve',
+    'Thirteen',
+    'Fourteen',
+    'Fifteen',
+    'Sixteen',
+    'Seventeen',
+    'Eighteen',
+    'Nineteen',
+  ];
+  const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+  function twoDigitsToWords(n: number): string {
+    if (n < 20) return ONES[n] ?? '';
+    const t = TENS[Math.floor(n / 10)] ?? '';
+    const o = ONES[n % 10] ?? '';
+    return o ? `${t} ${o}` : t;
+  }
+
+  function threeDigitsToWords(n: number): string {
+    const h = Math.floor(n / 100);
+    const rem = n % 100;
+    const parts: string[] = [];
+    if (h > 0) parts.push(`${ONES[h]} Hundred`);
+    if (rem > 0) parts.push(twoDigitsToWords(rem));
+    return parts.join(' ');
+  }
+
+  function indianIntToWords(num: number): string {
+    if (num <= 0) return 'Zero';
+    const crore = Math.floor(num / 10000000);
+    const lakh = Math.floor((num % 10000000) / 100000);
+    const thousand = Math.floor((num % 100000) / 1000);
+    const rest = num % 1000;
+    const parts: string[] = [];
+    if (crore > 0) parts.push(`${indianIntToWords(crore)} Crore`);
+    if (lakh > 0) parts.push(`${twoDigitsToWords(lakh)} Lakh`);
+    if (thousand > 0) parts.push(`${twoDigitsToWords(thousand)} Thousand`);
+    if (rest > 0) parts.push(threeDigitsToWords(rest));
+    return parts.join(' ').trim();
+  }
+
+  function formatAmountInWords(amount: number, currencyCode: string): string {
+    const clean = round2(Math.max(amount, 0));
+    const whole = Math.floor(clean);
+    const fraction = Math.round((clean - whole) * 100);
+    const code = (currencyCode || 'INR').toUpperCase();
+    const unitName = code === 'INR' ? 'Rupees' : code;
+    const subUnit = code === 'INR' ? 'Paise' : 'Cents';
+    const wholeWords = indianIntToWords(whole);
+    if (fraction > 0) {
+      return `${unitName} ${wholeWords} and ${twoDigitsToWords(fraction)} ${subUnit} Only`;
+    }
+    return `${unitName} ${wholeWords} Only`;
+  }
+
+  export function printReceipt({
+    bill,
+    items,
+    shop,
+    includeKot,
+    kotNote,
+    fontSize,
+  }: PrintOptions) {
+    const baseFont = fontSize ?? getPosFontSize(shop);
+    const money = (v: number) => formatMoney(v, shop);
+    const taxRatePct = shop?.tax_rate ?? 5;
+    const shouldIncludeKot = includeKot ?? Boolean(shop?.kot_enabled);
+
+    const rows = items
+      .map(
+        (item) => `
         <tr>
           <td>${escapeHtml(item.product_name)}<span class="qty">${item.quantity} &times; ${money(item.unit_price)}</span></td>
           <td class="right">${money(item.line_total)}</td>
         </tr>`
-    )
-    .join('');
+      )
+      .join('');
 
-  const kotSection = shouldIncludeKot
-    ? renderKotSectionHtml({ bill, items, shop, kotNote, withCutHeader: true })
-    : '';
+    const kotSection = shouldIncludeKot
+      ? renderKotSectionHtml({ bill, items, shop, kotNote, withCutHeader: true })
+      : '';
 
-  const html = `<!doctype html>
+    const html = `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8" />
@@ -351,25 +384,25 @@ export function printReceipt({
     margin: 0 auto;
     padding: 6mm 4mm;
     color: #000;
-    font-size: 12px;
+    font-size: ${baseFont}px;
     line-height: 1.5;
   }
-  h1 { font-size: 16px; text-align: center; letter-spacing: 1px; }
-  .reg { text-align: center; font-size: 11px; color: #222; margin-top: 2px; }
+  h1 { font-size: ${baseFont + 4}px; text-align: center; letter-spacing: 1px; }
+  .reg { text-align: center; font-size: ${Math.max(baseFont - 1, 9)}px; color: #222; margin-top: 2px; }
   .meta, .divider { border-bottom: 1px dashed #000; }
   .meta { padding: 6px 0; margin-bottom: 6px; }
   .divider { margin: 6px 0; }
   .row { display: flex; justify-content: space-between; gap: 6px; }
-  .muted { font-size: 11px; color: #333; }
+  .muted { font-size: ${Math.max(baseFont - 1, 9)}px; color: #333; }
   table { width: 100%; border-collapse: collapse; }
   td { padding: 3px 0; vertical-align: top; }
   .right { text-align: right; white-space: nowrap; }
-  .qty { display: block; font-size: 10px; color: #333; }
-  .total td { font-size: 15px; font-weight: bold; padding-top: 6px; }
-  .thanks { text-align: center; margin-top: 10px; font-size: 11px; }
+  .qty { display: block; font-size: ${Math.max(baseFont - 2, 8)}px; color: #333; }
+  .total td { font-size: ${baseFont + 3}px; font-weight: bold; padding-top: 6px; }
+  .thanks { text-align: center; margin-top: 10px; font-size: ${Math.max(baseFont - 1, 9)}px; }
   .kot-cut-line {
     text-align: center;
-    font-size: 10px;
+    font-size: ${Math.max(baseFont - 2, 8)}px;
     letter-spacing: 0.4px;
     color: #333;
     border-top: 1px dashed #000;
@@ -379,7 +412,7 @@ export function printReceipt({
   .kot-section { margin-top: 4px; }
   .kot-shop-title {
     text-align: center;
-    font-size: 16px;
+    font-size: ${baseFont + 4}px;
     font-weight: bold;
     letter-spacing: 1px;
     margin-bottom: 5px;
@@ -388,7 +421,7 @@ export function printReceipt({
     background: #000;
     color: #fff;
     text-align: center;
-    font-size: 14px;
+    font-size: ${baseFont + 2}px;
     font-weight: bold;
     letter-spacing: 2px;
     padding: 4px;
@@ -402,22 +435,22 @@ export function printReceipt({
     padding-bottom: 4px;
     margin-bottom: 4px;
   }
-  .kot-token { font-size: 18px; font-weight: bold; }
-  .kot-bill-ref { font-size: 11px; font-weight: bold; }
+  .kot-token { font-size: ${baseFont + 6}px; font-weight: bold; }
+  .kot-bill-ref { font-size: ${Math.max(baseFont - 1, 9)}px; font-weight: bold; }
   .kot-note-box {
     margin-top: 5px;
     border: 1px solid #000;
     padding: 4px 6px;
-    font-size: 12px;
+    font-size: ${baseFont}px;
     background: #f5f5f5;
   }
   .kot-table { width: 100%; border-collapse: collapse; margin-top: 4px; }
-  .kot-qty-h { text-align: left; width: 46px; font-size: 11px; border-bottom: 1px solid #000; padding-bottom: 3px; }
-  .kot-name-h { text-align: left; font-size: 11px; border-bottom: 1px solid #000; padding-bottom: 3px; }
+  .kot-qty-h { text-align: left; width: 46px; font-size: ${Math.max(baseFont - 1, 9)}px; border-bottom: 1px solid #000; padding-bottom: 3px; }
+  .kot-name-h { text-align: left; font-size: ${Math.max(baseFont - 1, 9)}px; border-bottom: 1px solid #000; padding-bottom: 3px; }
   .kot-item-row td { padding: 5px 0; border-bottom: 1px dotted #999; vertical-align: top; }
-  .kot-qty { font-size: 16px; font-weight: bold; width: 46px; }
-  .kot-name { font-size: 14px; font-weight: bold; }
-  .kot-summary { font-size: 13px; font-weight: bold; margin-top: 4px; }
+  .kot-qty { font-size: ${baseFont + 4}px; font-weight: bold; width: 46px; }
+  .kot-name { font-size: ${baseFont + 2}px; font-weight: bold; }
+  .kot-summary { font-size: ${baseFont + 1}px; font-weight: bold; margin-top: 4px; }
   @page { margin: 0; }
   @media print {
     body { width: 80mm; }
@@ -444,12 +477,11 @@ export function printReceipt({
   </table>
   <div class="divider"></div>
   <div class="row muted"><span>Total Price</span><span>${money(bill.subtotal)}</span></div>
-  ${
-    bill.discount > 0
-      ? `<div class="row muted"><span>Discount</span><span>-${money(bill.discount)}</span></div>
+  ${bill.discount > 0
+        ? `<div class="row muted"><span>Discount</span><span>-${money(bill.discount)}</span></div>
          <div class="row muted"><span>Offer Price</span><span>${money(Math.max(bill.subtotal - bill.discount, 0))}</span></div>`
-      : ''
-  }
+        : ''
+      }
   <div class="row muted"><span>Tax (${taxRatePct}%)</span><span>${money(bill.tax)}</span></div>
   <table class="total">
     <tr><td>TOTAL (${escapeHtml(bill.payment_method)})</td><td class="right">${money(bill.total)}</td></tr>
@@ -464,48 +496,48 @@ export function printReceipt({
 </body>
 </html>`;
 
-  const win = window.open('', '_blank', 'width=420,height=720');
-  if (!win) {
-    alert('Please allow pop-ups to print bills.');
-    return;
+    const win = window.open('', '_blank', 'width=420,height=720');
+    if (!win) {
+      alert('Please allow pop-ups to print bills.');
+      return;
+    }
+    win.document.write(html);
+    win.document.close();
+    win.focus();
   }
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-}
 
-export function printGstInvoice({
-  bill,
-  items,
-  shop,
-  supplyType,
-  buyerName,
-  buyerGstin,
-  buyerPhone,
-  buyerAddress,
-  placeOfSupply,
-  hsnCode,
-  auditNote,
-}: GstInvoiceOptions) {
-  const money = (v: number) => formatMoney(v, shop);
-  const grossSubtotal = round2(bill.subtotal);
-  const discountAmt = round2(Math.max(bill.discount, 0));
-  const taxableTotal = round2(Math.max(grossSubtotal - discountAmt, 0));
-  const taxTotal = round2(Math.max(bill.tax, 0));
-  const grandTotal = round2(bill.total);
-  const roundOff = round2(grandTotal - round2(taxableTotal + taxTotal));
-  const effectiveTaxRate =
-    taxableTotal > 0 && taxTotal > 0 ? round2((taxTotal / taxableTotal) * 100) : 0;
-  const halfRate = round2(effectiveTaxRate / 2);
+  export function printGstInvoice({
+    bill,
+    items,
+    shop,
+    supplyType,
+    buyerName,
+    buyerGstin,
+    buyerPhone,
+    buyerAddress,
+    placeOfSupply,
+    hsnCode,
+    auditNote,
+  }: GstInvoiceOptions) {
+    const money = (v: number) => formatMoney(v, shop);
+    const grossSubtotal = round2(bill.subtotal);
+    const discountAmt = round2(Math.max(bill.discount, 0));
+    const taxableTotal = round2(Math.max(grossSubtotal - discountAmt, 0));
+    const taxTotal = round2(Math.max(bill.tax, 0));
+    const grandTotal = round2(bill.total);
+    const roundOff = round2(grandTotal - round2(taxableTotal + taxTotal));
+    const effectiveTaxRate =
+      taxableTotal > 0 && taxTotal > 0 ? round2((taxTotal / taxableTotal) * 100) : 0;
+    const halfRate = round2(effectiveTaxRate / 2);
 
-  const cgstTotal = supplyType === 'intra' ? round2(taxTotal / 2) : 0;
-  const sgstTotal = supplyType === 'intra' ? round2(taxTotal - cgstTotal) : 0;
-  const igstTotal = supplyType === 'inter' ? taxTotal : 0;
+    const cgstTotal = supplyType === 'intra' ? round2(taxTotal / 2) : 0;
+    const sgstTotal = supplyType === 'intra' ? round2(taxTotal - cgstTotal) : 0;
+    const igstTotal = supplyType === 'inter' ? taxTotal : 0;
 
-  const normalizedItems: BillItem[] =
-    items.length > 0
-      ? items
-      : [
+    const normalizedItems: BillItem[] =
+      items.length > 0
+        ? items
+        : [
           {
             product_id: null,
             product_name: `Consolidated Sale (${bill.bill_number})`,
@@ -515,40 +547,40 @@ export function printGstInvoice({
           },
         ];
 
-  const rawItemsSum = normalizedItems.reduce((sum, it) => sum + Number(it.line_total || 0), 0);
-  let allocatedGross = 0;
-  let allocatedTaxable = 0;
-  let allocatedTax = 0;
+    const rawItemsSum = normalizedItems.reduce((sum, it) => sum + Number(it.line_total || 0), 0);
+    let allocatedGross = 0;
+    let allocatedTaxable = 0;
+    let allocatedTax = 0;
 
-  const lineRowsHtml = normalizedItems
-    .map((item, idx) => {
-      const isLast = idx === normalizedItems.length - 1;
-      const share =
-        rawItemsSum > 0 ? Number(item.line_total || 0) / rawItemsSum : 1 / normalizedItems.length;
-      const lineGross = isLast
-        ? round2(grossSubtotal - allocatedGross)
-        : round2(grossSubtotal * share);
-      const lineTaxable = isLast
-        ? round2(taxableTotal - allocatedTaxable)
-        : round2(taxableTotal * share);
-      const lineTax = isLast ? round2(taxTotal - allocatedTax) : round2(taxTotal * share);
-      const lineDiscount = round2(Math.max(lineGross - lineTaxable, 0));
-      allocatedGross = round2(allocatedGross + lineGross);
-      allocatedTaxable = round2(allocatedTaxable + lineTaxable);
-      allocatedTax = round2(allocatedTax + lineTax);
+    const lineRowsHtml = normalizedItems
+      .map((item, idx) => {
+        const isLast = idx === normalizedItems.length - 1;
+        const share =
+          rawItemsSum > 0 ? Number(item.line_total || 0) / rawItemsSum : 1 / normalizedItems.length;
+        const lineGross = isLast
+          ? round2(grossSubtotal - allocatedGross)
+          : round2(grossSubtotal * share);
+        const lineTaxable = isLast
+          ? round2(taxableTotal - allocatedTaxable)
+          : round2(taxableTotal * share);
+        const lineTax = isLast ? round2(taxTotal - allocatedTax) : round2(taxTotal * share);
+        const lineDiscount = round2(Math.max(lineGross - lineTaxable, 0));
+        allocatedGross = round2(allocatedGross + lineGross);
+        allocatedTaxable = round2(allocatedTaxable + lineTaxable);
+        allocatedTax = round2(allocatedTax + lineTax);
 
-      const lineCgst = supplyType === 'intra' ? round2(lineTax / 2) : 0;
-      const lineSgst = supplyType === 'intra' ? round2(lineTax - lineCgst) : 0;
-      const lineIgst = supplyType === 'inter' ? lineTax : 0;
-      const lineTotal = round2(lineTaxable + lineTax);
+        const lineCgst = supplyType === 'intra' ? round2(lineTax / 2) : 0;
+        const lineSgst = supplyType === 'intra' ? round2(lineTax - lineCgst) : 0;
+        const lineIgst = supplyType === 'inter' ? lineTax : 0;
+        const lineTotal = round2(lineTaxable + lineTax);
 
-      const taxCells =
-        supplyType === 'intra'
-          ? `<td class="num">${money(lineCgst)}<span class="sub-rate">${halfRate}%</span></td>
+        const taxCells =
+          supplyType === 'intra'
+            ? `<td class="num">${money(lineCgst)}<span class="sub-rate">${halfRate}%</span></td>
              <td class="num">${money(lineSgst)}<span class="sub-rate">${halfRate}%</span></td>`
-          : `<td class="num">${money(lineIgst)}<span class="sub-rate">${effectiveTaxRate}%</span></td>`;
+            : `<td class="num">${money(lineIgst)}<span class="sub-rate">${effectiveTaxRate}%</span></td>`;
 
-      return `
+        return `
         <tr>
           <td class="center">${idx + 1}</td>
           <td><strong>${escapeHtml(item.product_name)}</strong></td>
@@ -560,17 +592,17 @@ export function printGstInvoice({
           ${taxCells}
           <td class="num strong">${money(lineTotal)}</td>
         </tr>`;
-    })
-    .join('');
+      })
+      .join('');
 
-  const taxHeaders =
-    supplyType === 'intra'
-      ? `<th class="num">CGST</th><th class="num">SGST</th>`
-      : `<th class="num">IGST</th>`;
+    const taxHeaders =
+      supplyType === 'intra'
+        ? `<th class="num">CGST</th><th class="num">SGST</th>`
+        : `<th class="num">IGST</th>`;
 
-  const taxBreakdownSummary =
-    supplyType === 'intra'
-      ? `<tr>
+    const taxBreakdownSummary =
+      supplyType === 'intra'
+        ? `<tr>
           <td class="mono">${escapeHtml(hsnCode.trim() || 'All Items')}</td>
           <td class="num">${money(taxableTotal)}</td>
           <td class="num">${halfRate}%</td>
@@ -579,7 +611,7 @@ export function printGstInvoice({
           <td class="num">${money(sgstTotal)}</td>
           <td class="num strong">${money(taxTotal)}</td>
         </tr>`
-      : `<tr>
+        : `<tr>
           <td class="mono">${escapeHtml(hsnCode.trim() || 'All Items')}</td>
           <td class="num">${money(taxableTotal)}</td>
           <td class="num">${effectiveTaxRate}%</td>
@@ -587,9 +619,9 @@ export function printGstInvoice({
           <td class="num strong">${money(taxTotal)}</td>
         </tr>`;
 
-  const taxSlabTableHead =
-    supplyType === 'intra'
-      ? `<tr>
+    const taxSlabTableHead =
+      supplyType === 'intra'
+        ? `<tr>
           <th>HSN / SAC</th>
           <th class="num">Taxable Value</th>
           <th class="num">CGST Rate</th>
@@ -598,7 +630,7 @@ export function printGstInvoice({
           <th class="num">SGST Amount</th>
           <th class="num">Total Tax</th>
         </tr>`
-      : `<tr>
+        : `<tr>
           <th>HSN / SAC</th>
           <th class="num">Taxable Value</th>
           <th class="num">IGST Rate</th>
@@ -606,13 +638,13 @@ export function printGstInvoice({
           <th class="num">Total Tax</th>
         </tr>`;
 
-  const amountWords = formatAmountInWords(grandTotal, shop?.currency_code ?? 'INR');
-  const invoiceDate = new Date(bill.created_at).toLocaleString('en-IN', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
+    const amountWords = formatAmountInWords(grandTotal, shop?.currency_code ?? 'INR');
+    const invoiceDate = new Date(bill.created_at).toLocaleString('en-IN', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
 
-  const html = `<!doctype html>
+    const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -878,12 +910,11 @@ export function printGstInvoice({
           <tr><td>Gross Amount</td><td class="num">${money(grossSubtotal)}</td></tr>
           ${discountAmt > 0 ? `<tr><td>Less: Discount</td><td class="num">-${money(discountAmt)}</td></tr>` : ''}
           <tr><td class="strong">Taxable Value</td><td class="num strong">${money(taxableTotal)}</td></tr>
-          ${
-            supplyType === 'intra'
-              ? `<tr><td>CGST @ ${halfRate}%</td><td class="num">${money(cgstTotal)}</td></tr>
+          ${supplyType === 'intra'
+        ? `<tr><td>CGST @ ${halfRate}%</td><td class="num">${money(cgstTotal)}</td></tr>
                  <tr><td>SGST @ ${halfRate}%</td><td class="num">${money(sgstTotal)}</td></tr>`
-              : `<tr><td>IGST @ ${effectiveTaxRate}%</td><td class="num">${money(igstTotal)}</td></tr>`
-          }
+        : `<tr><td>IGST @ ${effectiveTaxRate}%</td><td class="num">${money(igstTotal)}</td></tr>`
+      }
           ${Math.abs(roundOff) >= 0.01 ? `<tr><td>Round Off</td><td class="num">${roundOff > 0 ? '+' : ''}${money(roundOff)}</td></tr>` : ''}
           <tr class="grand-row"><td>Total Invoice Value</td><td class="num">${money(grandTotal)}</td></tr>
         </tbody>
@@ -916,37 +947,37 @@ export function printGstInvoice({
 </body>
 </html>`;
 
-  const win = window.open('', '_blank', 'width=940,height=820');
-  if (!win) {
-    alert('Please allow pop-ups to generate and print the GST invoice.');
-    return;
+    const win = window.open('', '_blank', 'width=940,height=820');
+    if (!win) {
+      alert('Please allow pop-ups to generate and print the GST invoice.');
+      return;
+    }
+    win.document.write(html);
+    win.document.close();
+    win.focus();
   }
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-}
 
-export function printA4Bill({ bill, items, shop }: PrintOptions) {
-  const money = (v: number) => formatMoney(v, shop);
-  const grossSubtotal = round2(bill.subtotal);
-  const discountAmt = round2(Math.max(bill.discount, 0));
-  const offerTotal = round2(Math.max(grossSubtotal - discountAmt, 0));
-  const taxTotal = round2(Math.max(bill.tax, 0));
-  const grandTotal = round2(bill.total);
-  const effectiveTaxRate =
-    offerTotal > 0 && taxTotal > 0
-      ? round2((taxTotal / offerTotal) * 100)
-      : shop?.tax_rate ?? 5;
-  const amountWords = formatAmountInWords(grandTotal, shop?.currency_code ?? 'INR');
-  const billDate = new Date(bill.created_at).toLocaleString('en-IN', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
+  export function printA4Bill({ bill, items, shop }: PrintOptions) {
+    const money = (v: number) => formatMoney(v, shop);
+    const grossSubtotal = round2(bill.subtotal);
+    const discountAmt = round2(Math.max(bill.discount, 0));
+    const offerTotal = round2(Math.max(grossSubtotal - discountAmt, 0));
+    const taxTotal = round2(Math.max(bill.tax, 0));
+    const grandTotal = round2(bill.total);
+    const effectiveTaxRate =
+      offerTotal > 0 && taxTotal > 0
+        ? round2((taxTotal / offerTotal) * 100)
+        : shop?.tax_rate ?? 5;
+    const amountWords = formatAmountInWords(grandTotal, shop?.currency_code ?? 'INR');
+    const billDate = new Date(bill.created_at).toLocaleString('en-IN', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
 
-  const normalizedItems: BillItem[] =
-    items.length > 0
-      ? items
-      : [
+    const normalizedItems: BillItem[] =
+      items.length > 0
+        ? items
+        : [
           {
             product_id: null,
             product_name: `Bill Items (${bill.bill_number})`,
@@ -956,9 +987,9 @@ export function printA4Bill({ bill, items, shop }: PrintOptions) {
           },
         ];
 
-  const rowsHtml = normalizedItems
-    .map(
-      (item, idx) => `
+    const rowsHtml = normalizedItems
+      .map(
+        (item, idx) => `
         <tr>
           <td class="center">${idx + 1}</td>
           <td><strong>${escapeHtml(item.product_name)}</strong></td>
@@ -966,10 +997,10 @@ export function printA4Bill({ bill, items, shop }: PrintOptions) {
           <td class="num">${money(item.unit_price)}</td>
           <td class="num strong">${money(item.line_total)}</td>
         </tr>`
-    )
-    .join('');
+      )
+      .join('');
 
-  const html = `<!doctype html>
+    const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -1176,12 +1207,11 @@ export function printA4Bill({ bill, items, shop }: PrintOptions) {
       <table class="totals-table">
         <tbody>
           <tr><td>Total Price</td><td class="num">${money(grossSubtotal)}</td></tr>
-          ${
-            discountAmt > 0
-              ? `<tr><td>Discount</td><td class="num">-${money(discountAmt)}</td></tr>
+          ${discountAmt > 0
+        ? `<tr><td>Discount</td><td class="num">-${money(discountAmt)}</td></tr>
                  <tr><td>Offer Price</td><td class="num">${money(offerTotal)}</td></tr>`
-              : ''
-          }
+        : ''
+      }
           <tr><td>Tax (${effectiveTaxRate}%)</td><td class="num">${money(taxTotal)}</td></tr>
           <tr class="grand-row"><td>GRAND TOTAL</td><td class="num">${money(grandTotal)}</td></tr>
         </tbody>
@@ -1212,12 +1242,12 @@ export function printA4Bill({ bill, items, shop }: PrintOptions) {
 </body>
 </html>`;
 
-  const win = window.open('', '_blank', 'width=940,height=820');
-  if (!win) {
-    alert('Please allow pop-ups to print the A4 bill.');
-    return;
+    const win = window.open('', '_blank', 'width=940,height=820');
+    if (!win) {
+      alert('Please allow pop-ups to print the A4 bill.');
+      return;
+    }
+    win.document.write(html);
+    win.document.close();
+    win.focus();
   }
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-}

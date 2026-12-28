@@ -46,6 +46,7 @@ interface LocalShopExtras {
   address: string | null;
   shop_type: ShopType | null;
   kot_enabled: boolean;
+  pos_font_size: number;
 }
 
 function readLocalShopExtras(shopId: string): LocalShopExtras {
@@ -59,6 +60,7 @@ function readLocalShopExtras(shopId: string): LocalShopExtras {
         address: null,
         shop_type: null,
         kot_enabled: false,
+        pos_font_size: 12,
       };
     }
     const parsed = JSON.parse(raw) as Partial<LocalShopExtras>;
@@ -69,6 +71,10 @@ function readLocalShopExtras(shopId: string): LocalShopExtras {
       address: parsed.address ?? null,
       shop_type: parsed.shop_type ? normalizeShopType(parsed.shop_type) : null,
       kot_enabled: Boolean(parsed.kot_enabled),
+      pos_font_size:
+        typeof parsed.pos_font_size === 'number' && [10, 12, 14, 16].includes(parsed.pos_font_size)
+          ? parsed.pos_font_size
+          : 12,
     };
   } catch {
     return {
@@ -78,6 +84,7 @@ function readLocalShopExtras(shopId: string): LocalShopExtras {
       address: null,
       shop_type: null,
       kot_enabled: false,
+      pos_font_size: 12,
     };
   }
 }
@@ -304,6 +311,10 @@ export default function App() {
         gst_number: 'gst_number' in row ? row.gst_number : latestExtras.gst_number,
         fssai_number: 'fssai_number' in row ? row.fssai_number : latestExtras.fssai_number,
         kot_enabled: 'kot_enabled' in row ? Boolean(row.kot_enabled) : latestExtras.kot_enabled,
+        pos_font_size:
+          'pos_font_size' in row && typeof row.pos_font_size === 'number'
+            ? row.pos_font_size
+            : latestExtras.pos_font_size,
         phone: 'phone' in row ? row.phone : latestExtras.phone,
         address: 'address' in row ? row.address : latestExtras.address,
       });
@@ -323,7 +334,7 @@ export default function App() {
       if (err) {
         const missingExtraCol =
           err.code === 'PGRST204' ||
-          /gst_number|fssai_number|kot_enabled/i.test(err.message);
+          /gst_number|fssai_number|kot_enabled|pos_font_size/i.test(err.message);
         if (!missingExtraCol) return err.message;
 
         const cols = dbShopColumnsRef.current;
@@ -335,6 +346,7 @@ export default function App() {
         if (cols.has('gst_number')) corePayload.gst_number = values.gst_number;
         if (cols.has('fssai_number')) corePayload.fssai_number = values.fssai_number;
         if (cols.has('kot_enabled')) corePayload.kot_enabled = values.kot_enabled;
+        if (cols.has('pos_font_size')) corePayload.pos_font_size = values.pos_font_size;
 
         const { error: coreErr } = await supabase
           .from('shops')
@@ -346,6 +358,7 @@ export default function App() {
           gst_number: values.gst_number,
           fssai_number: values.fssai_number,
           kot_enabled: values.kot_enabled,
+          pos_font_size: values.pos_font_size,
         });
       }
       await refreshShop();

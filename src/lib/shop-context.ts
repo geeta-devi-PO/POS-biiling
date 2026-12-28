@@ -8,6 +8,7 @@ export interface ShopUpdateValues {
   gst_number: string | null;
   fssai_number: string | null;
   kot_enabled: boolean;
+  pos_font_size: number;
 }
 
 export interface ShopContextValue {

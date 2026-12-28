@@ -120,6 +120,7 @@ export interface Shop {
   gst_number?: string | null;
   fssai_number?: string | null;
   kot_enabled?: boolean;
+  pos_font_size?: number | null;
   status?: ShopStatus;
   status_reason?: string | null;
   status_updated_at?: string | null;

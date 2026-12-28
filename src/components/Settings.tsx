@@ -21,6 +21,12 @@ import type { DpdpRequest, DpdpRequestType, ShopChangeRequest } from '@/lib/type
 import { getShopPreset, normalizeShopType } from '@/lib/shop-presets';
 import LegalDialog, { type LegalTab } from '@/components/LegalDialog';
 import { GRIEVANCE_CONTACT, PRIVACY_VERSION, TERMS_VERSION } from '@/lib/terms';
+import {
+  getPosFontSize,
+  POS_FONT_SIZE_OPTIONS,
+  setPosFontSize,
+  type PosFontSize,
+} from '@/lib/print-receipt';
 import { generateBillNumber } from '@/lib/utils';
 
 const CURRENCY_PRESETS: { code: string; symbol: string; label: string }[] = [
@@ -67,6 +73,12 @@ export default function Settings() {
   const [dpdpBusy, setDpdpBusy] = useState(false);
   const [dpdpError, setDpdpError] = useState<string | null>(null);
   const [dpdpMessage, setDpdpMessage] = useState<string | null>(null);
+  const [posFontSize, setPosFontSizeState] = useState<PosFontSize>(() => getPosFontSize(shop));
+
+  function handlePosFontChange(size: PosFontSize) {
+    setPosFontSizeState(size);
+    setPosFontSize(size);
+  }
 
   const loadLatestRequest = useCallback(async () => {
     if (!shop?.id) return;
@@ -159,6 +171,7 @@ export default function Settings() {
     setGstNumber(shop.gst_number ?? '');
     setFssaiNumber(shop.fssai_number ?? '');
     setKotEnabled(Boolean(shop.kot_enabled));
+    setPosFontSizeState(getPosFontSize(shop));
     void loadLatestRequest();
   }, [shop, loadLatestRequest]);
 
@@ -241,6 +254,7 @@ export default function Settings() {
     setMessage(null);
     const cleanGst = gstNumber.trim().toUpperCase();
     const cleanFssai = fssaiNumber.trim();
+    setPosFontSize(posFontSize);
     const err = await updateShop({
       currency_code: currencyCode,
       currency_symbol: currencySymbol.trim() || '₹',
@@ -248,6 +262,7 @@ export default function Settings() {
       gst_number: cleanGst || null,
       fssai_number: cleanFssai || null,
       kot_enabled: kotEnabled,
+      pos_font_size: posFontSize,
     });
     setSaving(false);
     if (err) setError(err);
@@ -726,6 +741,30 @@ export default function Settings() {
               </div>
             </label>
 
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-900">
+                  POS Bill Font Size
+                </span>
+                <span className="text-[11px] text-slate-500">Default: Standard (12px)</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {POS_FONT_SIZE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => handlePosFontChange(opt.value)}
+                    className={`px-2.5 py-2 rounded-lg border text-xs font-medium transition-colors ${posFontSize === opt.value
+                        ? 'border-slate-900 bg-slate-900 text-white'
+                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400'
+                      }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="pt-2 flex justify-end">
               <button
                 type="button"
@@ -913,31 +952,52 @@ export default function Settings() {
                 <Receipt className="w-4 h-4 text-emerald-600" />
                 <h3 className="font-semibold text-slate-900 text-sm">Live Receipt Preview</h3>
               </div>
-              <span className="text-[11px] text-slate-400">80mm thermal format</span>
+                <span className="text-[11px] text-slate-400">
+                  80mm · {POS_FONT_SIZE_OPTIONS.find((o) => o.value === posFontSize)?.label ?? 'Standard (12px)'}
+                </span>
             </div>
 
             <div className="rounded-xl bg-slate-100 p-4 flex justify-center">
-              <div className="w-full max-w-[280px] bg-white rounded-lg border border-slate-200 p-4 font-mono text-[11px] text-slate-800 shadow-sm space-y-2">
+              <div
+                style={{ fontSize: `${posFontSize}px` }}
+                className="w-full max-w-[280px] bg-white rounded-lg border border-slate-200 p-4 font-mono text-slate-800 shadow-sm space-y-2 leading-snug"
+              >
                 <div className="text-center space-y-0.5">
-                  <p className="text-sm font-bold tracking-wide uppercase">
+                  <p
+                    style={{ fontSize: `${posFontSize + 3}px` }}
+                    className="font-bold tracking-wide uppercase"
+                  >
                     {shopName || 'My Shop'}
                   </p>
                   {address.trim() && (
-                    <p className="text-[10px] text-slate-600">{address.trim()}</p>
+                    <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="text-slate-600">
+                      {address.trim()}
+                    </p>
                   )}
                   {phone.trim() && (
-                    <p className="text-[10px] text-slate-600">Ph: {phone.trim()}</p>
+                    <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="text-slate-600">
+                      Ph: {phone.trim()}
+                    </p>
                   )}
                   {gstNumber.trim() && (
-                    <p className="text-[10px] text-slate-700">GSTIN: {gstNumber.trim()}</p>
+                    <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="text-slate-700">
+                      GSTIN: {gstNumber.trim()}
+                    </p>
                   )}
                   {fssaiNumber.trim() && (
-                    <p className="text-[10px] text-slate-700">FSSAI: {fssaiNumber.trim()}</p>
+                    <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="text-slate-700">
+                      FSSAI: {fssaiNumber.trim()}
+                    </p>
                   )}
-                  <p className="text-[10px] text-slate-400 pt-1">Billing &amp; Inventory</p>
+                  <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="text-slate-400 pt-1">
+                    Billing &amp; Inventory
+                  </p>
                 </div>
 
-                <div className="border-t border-b border-dashed border-slate-300 py-1.5 space-y-0.5 text-[10px]">
+                <div
+                  style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }}
+                  className="border-t border-b border-dashed border-slate-300 py-1.5 space-y-0.5"
+                >
                   <div className="flex justify-between">
                     <span>Bill</span>
                     <span>{generateBillNumber(0)}</span>
@@ -948,14 +1008,17 @@ export default function Settings() {
                   </div>
                 </div>
 
-                <div className="space-y-1 text-[10px]">
+                <div className="space-y-1">
                   <div className="flex justify-between">
                     <span>Sample Item &times; 1</span>
                     <span>{formatMoney(sampleSubtotal, previewShop)}</span>
                   </div>
                 </div>
 
-                <div className="border-t border-dashed border-slate-300 pt-1.5 space-y-0.5 text-[10px]">
+                <div
+                  style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }}
+                  className="border-t border-dashed border-slate-300 pt-1.5 space-y-0.5"
+                >
                   <div className="flex justify-between text-slate-500">
                     <span>Total Price</span>
                     <span>{formatMoney(sampleSubtotal, previewShop)}</span>
