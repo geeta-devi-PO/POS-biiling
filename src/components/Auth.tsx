@@ -1,5 +1,6 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   BarChart3,
   CheckCircle2,
@@ -10,12 +11,16 @@ import {
   Globe,
   ImagePlus,
   Lock,
+  Mail,
+  MapPin,
+  Phone,
   Printer,
   Receipt,
   ShieldCheck,
   Shirt,
   ShoppingBag,
   ShoppingCart,
+  Sparkles,
   Store,
   UtensilsCrossed,
 } from 'lucide-react';
@@ -24,6 +29,13 @@ import type { ShopType } from '@/lib/types';
 import { getShopPreset, SHOP_TYPE_LIST } from '@/lib/shop-presets';
 import LegalDialog, { type LegalTab } from '@/components/LegalDialog';
 import { PRIVACY_VERSION, TERMS_VERSION } from '@/lib/terms';
+
+const SHOP_TYPE_META: Record<ShopType, { icon: ReactNode; hint: string }> = {
+  grocery: { icon: <ShoppingBag className="w-4 h-4" />, hint: 'kg / L / packs' },
+  garments: { icon: <Shirt className="w-4 h-4" />, hint: 'S–XXL & 28–40 sizes' },
+  restaurant: { icon: <UtensilsCrossed className="w-4 h-4" />, hint: 'Menu & KOT' },
+  general: { icon: <Store className="w-4 h-4" />, hint: 'Flexible SKUs' },
+};
 
 const GLOBAL_CURRENCIES = ['₹ INR', '$ USD', '€ EUR', '£ GBP', 'د.إ AED', 'S$ SGD'];
 
@@ -79,6 +91,7 @@ const VERTICALS = [
 
 export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [signupStep, setSignupStep] = useState<1 | 2>(1);
   const [shopType, setShopType] = useState<ShopType>('grocery');
   const [restaurantName, setRestaurantName] = useState('');
   const [email, setEmail] = useState('');
@@ -100,28 +113,62 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
   const formId = useId();
   const preset = getShopPreset(shopType);
 
+  function validateStepOne(): string | null {
+    if (!restaurantName.trim()) return 'Please enter your shop or business name.';
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      return 'Please enter a valid email address.';
+    }
+    const digits = phone.trim().replace(/\D/g, '');
+    if (digits.length < 7) return 'Please enter a valid mobile number (at least 7 digits).';
+    if (!address.trim()) return 'Please enter your shop address.';
+    return null;
+  }
+
+  function handleNextStep() {
+    const stepErr = validateStepOne();
+    if (stepErr) {
+      setError(stepErr);
+      return;
+    }
+    setError(null);
+    setSignupStep(2);
+  }
+
+  const passwordScore = (() => {
+    if (!password) return 0;
+    let pts = 0;
+    if (password.length >= 6) pts += 1;
+    if (password.length >= 8 && /[0-9]/.test(password)) pts += 1;
+    if (/[A-Z]/.test(password) || /[^a-zA-Z0-9]/.test(password)) pts += 1;
+    return pts;
+  })();
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
     setError(null);
     setNotice(null);
 
+    if (mode === 'signup' && signupStep === 1) {
+      handleNextStep();
+      return;
+    }
+
     const trimmedEmail = email.trim();
     if (mode === 'signup') {
+      const stepErr = validateStepOne();
+      if (stepErr) {
+        setSignupStep(1);
+        setError(stepErr);
+        return;
+      }
       const cleanName = restaurantName.trim();
       const cleanPhone = phone.trim();
       const cleanAddress = address.trim();
 
-      if (!cleanName) {
-        setError('Shop name is required.');
-        return;
-      }
-      if (!cleanPhone || cleanPhone.replace(/\D/g, '').length < 7) {
-        setError('Please enter a valid mobile number.');
-        return;
-      }
-      if (!cleanAddress) {
-        setError('Address is required.');
+      if (password.length < 6) {
+        setError('Password must be at least 6 characters.');
         return;
       }
       if (password !== confirmPassword) {
@@ -207,6 +254,7 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
 
   function switchMode(next: 'signin' | 'signup') {
     setMode(next);
+    setSignupStep(1);
     setConfirmPassword('');
     setAcceptedTerms(false);
     setShowPassword(false);
@@ -286,7 +334,7 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
         </header>
 
         <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-14 lg:py-16">
-          <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_430px] gap-10 lg:gap-12 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-[1.05fr_460px] gap-10 lg:gap-12 items-start">
             {/* Left Hero Column */}
             <div className="space-y-6 lg:pt-4">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 text-xs font-medium">
@@ -369,7 +417,7 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                   <button
                     type="button"
                     onClick={() => switchMode('signin')}
-                    className={`py-2 rounded-xl text-xs font-semibold transition-all ${mode === 'signin'
+                    className={`py-2.5 rounded-xl text-xs font-semibold transition-all ${mode === 'signin'
                         ? 'bg-white text-slate-900 shadow-sm'
                         : 'text-slate-500 hover:text-slate-900'
                       }`}
@@ -379,203 +427,392 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                   <button
                     type="button"
                     onClick={() => switchMode('signup')}
-                    className={`py-2 rounded-xl text-xs font-semibold transition-all ${mode === 'signup'
+                    className={`py-2.5 rounded-xl text-xs font-semibold transition-all inline-flex items-center justify-center gap-1.5 ${mode === 'signup'
                         ? 'bg-white text-slate-900 shadow-sm'
                         : 'text-slate-500 hover:text-slate-900'
                       }`}
                   >
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
                     Create Shop Account
                   </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="p-6 space-y-4">
-                  <div>
-                    <h2 className="text-lg font-semibold text-slate-900">
-                      {mode === 'signup' ? 'Onboard your business' : 'Welcome back'}
-                    </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {mode === 'signup'
-                        ? 'Configure your storefront in under a minute'
-                        : 'Sign in to access your counter, stock, and reports'}
-                    </p>
+                <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h2 className="text-lg font-semibold text-slate-900">
+                        {mode === 'signup'
+                          ? signupStep === 1
+                            ? 'Set up your storefront'
+                            : 'Secure your account'
+                          : 'Welcome back'}
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {mode === 'signup'
+                          ? signupStep === 1
+                            ? 'Step 1 of 2 — Business category & contact info'
+                            : 'Step 2 of 2 — Create password & review DPDP consent'
+                          : 'Sign in to access your counter, stock, and reports'}
+                      </p>
+                    </div>
+                    {mode === 'signup' && (
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold shrink-0">
+                        Free setup
+                      </span>
+                    )}
                   </div>
 
                   {mode === 'signup' && (
+                    <nav aria-label="Registration steps" className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        aria-current={signupStep === 1 ? 'step' : undefined}
+                        onClick={() => {
+                          setSignupStep(1);
+                          setError(null);
+                        }}
+                        className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-left transition-colors ${
+                          signupStep === 1
+                            ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300'
+                        }`}
+                      >
+                        <span
+                          className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
+                            signupStep === 1
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-emerald-100 text-emerald-700'
+                          }`}
+                        >
+                          {signupStep === 2 ? '✓' : '1'}
+                        </span>
+                        <span className="text-[11px] font-semibold truncate">Shop Details</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-current={signupStep === 2 ? 'step' : undefined}
+                        onClick={() => {
+                          if (signupStep === 1) handleNextStep();
+                        }}
+                        className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-left transition-colors ${
+                          signupStep === 2
+                            ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950'
+                            : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'
+                        }`}
+                      >
+                        <span
+                          className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
+                            signupStep === 2
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-200 text-slate-600'
+                          }`}
+                        >
+                          2
+                        </span>
+                        <span className="text-[11px] font-semibold truncate">Password &amp; Consent</span>
+                      </button>
+                    </nav>
+                  )}
+
+                  {mode === 'signup' && signupStep === 1 && (
                     <>
                       <div>
-                        <span className="block text-xs font-medium text-slate-500 mb-1.5">
-                          Business type
+                        <span className="block text-xs font-medium text-slate-600 mb-1.5">
+                          Choose your business type
                         </span>
                         <div className="grid grid-cols-2 gap-2">
-                          {SHOP_TYPE_LIST.map((t) => (
-                            <button
-                              key={t.id}
-                              type="button"
-                              onClick={() => setShopType(t.id)}
-                              className={`px-3 py-2 rounded-xl border text-xs font-medium text-left transition-colors ${shopType === t.id
-                                  ? 'border-slate-900 bg-slate-900 text-white'
-                                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400'
+                          {SHOP_TYPE_LIST.map((t) => {
+                            const meta = SHOP_TYPE_META[t.id];
+                            const active = shopType === t.id;
+                            return (
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => setShopType(t.id)}
+                                className={`p-2.5 rounded-xl border text-left transition-all flex items-start gap-2.5 ${
+                                  active
+                                    ? 'border-emerald-600 bg-slate-900 text-white shadow-sm'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50/60'
                                 }`}
-                            >
-                              {t.label}
-                            </button>
-                          ))}
+                              >
+                                <span
+                                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                                    active
+                                      ? 'bg-emerald-500 text-slate-950'
+                                      : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {meta.icon}
+                                </span>
+                                <span className="min-w-0">
+                                  <span className="block text-xs font-semibold leading-tight truncate">
+                                    {t.label}
+                                  </span>
+                                  <span
+                                    className={`block text-[10px] mt-0.5 truncate ${
+                                      active ? 'text-emerald-300' : 'text-slate-400'
+                                    }`}
+                                  >
+                                    {meta.hint}
+                                  </span>
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
 
                       <div>
                         <label
                           htmlFor="shop-name"
-                          className="block text-xs font-medium text-slate-500 mb-1.5"
+                          className="block text-xs font-medium text-slate-600 mb-1"
                         >
                           {preset.nameLabel}
                         </label>
-                        <input
-                          id="shop-name"
-                          name="organization"
-                          type="text"
-                          autoComplete="organization"
-                          enterKeyHint="next"
-                          required
-                          value={restaurantName}
-                          onChange={(e) => {
-                            setRestaurantName(e.target.value);
-                            if (error) setError(null);
-                          }}
-                          placeholder={preset.namePlaceholder}
-                          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-slate-400"
-                        />
+                        <div className="relative">
+                          <Store className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            id="shop-name"
+                            name="organization"
+                            type="text"
+                            autoComplete="organization"
+                            enterKeyHint="next"
+                            required
+                            value={restaurantName}
+                            onChange={(e) => {
+                              setRestaurantName(e.target.value);
+                              if (error) setError(null);
+                            }}
+                            placeholder={preset.namePlaceholder}
+                            className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                          />
+                        </div>
                       </div>
-                    </>
-                  )}
 
-                  <div>
-                    <label
-                      htmlFor="auth-email"
-                      className="block text-xs font-medium text-slate-500 mb-1.5"
-                    >
-                      Email ID
-                    </label>
-                    <input
-                      id="auth-email"
-                      name="email"
-                      type="email"
-                      autoComplete="username"
-                      spellCheck={false}
-                      enterKeyHint="next"
-                      required
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        if (error) setError(null);
-                      }}
-                      placeholder="you@company.com"
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-slate-400"
-                    />
-                  </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label
+                            htmlFor="auth-email"
+                            className="block text-xs font-medium text-slate-600 mb-1"
+                          >
+                            Email ID
+                          </label>
+                          <div className="relative">
+                            <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              id="auth-email"
+                              name="email"
+                              type="email"
+                              autoComplete="username"
+                              spellCheck={false}
+                              enterKeyHint="next"
+                              required
+                              value={email}
+                              onChange={(e) => {
+                                setEmail(e.target.value);
+                                if (error) setError(null);
+                              }}
+                              placeholder="you@company.com"
+                              className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                            />
+                          </div>
+                        </div>
 
-                  {mode === 'signup' && (
-                    <>
-                      <div>
-                        <label
-                          htmlFor="auth-phone"
-                          className="block text-xs font-medium text-slate-500 mb-1.5"
-                        >
-                          Mobile number
-                        </label>
-                        <input
-                          id="auth-phone"
-                          name="tel"
-                          type="tel"
-                          inputMode="tel"
-                          autoComplete="tel"
-                          enterKeyHint="next"
-                          required
-                          value={phone}
-                          onChange={(e) => {
-                            setPhone(e.target.value);
-                            if (error) setError(null);
-                          }}
-                          placeholder="e.g. +91 98765 43210"
-                          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-slate-400"
-                        />
+                        <div>
+                          <label
+                            htmlFor="auth-phone"
+                            className="block text-xs font-medium text-slate-600 mb-1"
+                          >
+                            Mobile number
+                          </label>
+                          <div className="relative">
+                            <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              id="auth-phone"
+                              name="tel"
+                              type="tel"
+                              inputMode="tel"
+                              autoComplete="tel"
+                              enterKeyHint="next"
+                              required
+                              value={phone}
+                              onChange={(e) => {
+                                setPhone(e.target.value);
+                                if (error) setError(null);
+                              }}
+                              placeholder="+91 98765 43210"
+                              className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                            />
+                          </div>
+                        </div>
                       </div>
 
                       <div>
                         <label
                           htmlFor="auth-address"
-                          className="block text-xs font-medium text-slate-500 mb-1.5"
+                          className="block text-xs font-medium text-slate-600 mb-1"
                         >
-                          Address
+                          Shop Address
                         </label>
-                        <textarea
-                          id="auth-address"
-                          name="street-address"
-                          rows={2}
-                          autoComplete="street-address"
-                          enterKeyHint="next"
-                          required
-                          value={address}
-                          onChange={(e) => {
-                            setAddress(e.target.value);
-                            if (error) setError(null);
-                          }}
-                          placeholder="Shop no., street, city, country"
-                          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-slate-400"
-                        />
+                        <div className="relative">
+                          <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+                          <textarea
+                            id="auth-address"
+                            name="street-address"
+                            rows={2}
+                            autoComplete="street-address"
+                            enterKeyHint="next"
+                            required
+                            value={address}
+                            onChange={(e) => {
+                              setAddress(e.target.value);
+                              if (error) setError(null);
+                            }}
+                            placeholder="Shop no., street, city, state"
+                            className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                          />
+                        </div>
                       </div>
                     </>
                   )}
 
-                  <div>
-                    <label
-                      htmlFor="auth-password"
-                      className="block text-xs font-medium text-slate-500 mb-1.5"
-                    >
-                      Password
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="auth-password"
-                        name="password"
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                        enterKeyHint={mode === 'signup' ? 'next' : 'done'}
-                        required
-                        minLength={6}
-                        value={password}
-                        onChange={(e) => {
-                          setPassword(e.target.value);
-                          if (error) setError(null);
-                        }}
-                        placeholder="At least 6 characters"
-                        className="w-full pl-3 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-slate-400"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((v) => !v)}
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                  {mode === 'signin' && (
+                    <div>
+                      <label
+                        htmlFor="auth-email"
+                        className="block text-xs font-medium text-slate-600 mb-1"
                       >
-                        {showPassword ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
-                      </button>
+                        Email ID
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="auth-email"
+                          name="email"
+                          type="email"
+                          autoComplete="username"
+                          spellCheck={false}
+                          enterKeyHint="next"
+                          required
+                          value={email}
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            if (error) setError(null);
+                          }}
+                          placeholder="you@company.com"
+                          className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                        />
+                      </div>
                     </div>
-                  </div>
+                  )}
 
-                  {mode === 'signup' && (
+                  {(mode === 'signin' || signupStep === 2) && (
+                    <>
+                      {mode === 'signup' && (
+                        <div className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-900 truncate">
+                              {restaurantName.trim()}{' '}
+                              <span className="font-normal text-slate-500">· {preset.label}</span>
+                            </p>
+                            <p className="text-[11px] text-slate-500 truncate">
+                              {email.trim()} · {phone.trim()}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSignupStep(1);
+                              setError(null);
+                            }}
+                            className="inline-flex items-center gap-1 text-emerald-700 font-semibold hover:text-emerald-800 shrink-0"
+                          >
+                            <ArrowLeft className="w-3 h-3" /> Edit
+                          </button>
+                        </div>
+                      )}
+
+                      <div>
+                        <label
+                          htmlFor="auth-password"
+                          className="block text-xs font-medium text-slate-600 mb-1"
+                        >
+                          Password
+                        </label>
+                        <div className="relative">
+                          <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            id="auth-password"
+                            name="password"
+                            type={showPassword ? 'text' : 'password'}
+                            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                            enterKeyHint={mode === 'signup' ? 'next' : 'done'}
+                            required
+                            minLength={6}
+                            value={password}
+                            onChange={(e) => {
+                              setPassword(e.target.value);
+                              if (error) setError(null);
+                            }}
+                            placeholder="At least 6 characters"
+                            className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword((v) => !v)}
+                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                          >
+                            {showPassword ? (
+                              <EyeOff className="w-4 h-4" />
+                            ) : (
+                              <Eye className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+                        {mode === 'signup' && password.length > 0 && (
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <div className="flex-1 grid grid-cols-3 gap-1 h-1">
+                              {[1, 2, 3].map((lvl) => (
+                                <span
+                                  key={lvl}
+                                  className={`rounded-full transition-colors ${
+                                    passwordScore >= lvl
+                                      ? passwordScore === 3
+                                        ? 'bg-emerald-500'
+                                        : passwordScore === 2
+                                          ? 'bg-amber-400'
+                                          : 'bg-red-400'
+                                      : 'bg-slate-200'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                            <span className="text-[10px] font-medium text-slate-500">
+                              {passwordScore === 3
+                                ? 'Strong'
+                                : passwordScore === 2
+                                  ? 'Fair'
+                                  : 'Too short / basic'}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+
+                  {mode === 'signup' && signupStep === 2 && (
                     <>
                       <div>
                         <label
                           htmlFor="auth-confirm-password"
-                          className="block text-xs font-medium text-slate-500 mb-1.5"
+                          className="block text-xs font-medium text-slate-600 mb-1"
                         >
                           Re-enter password
                         </label>
                         <div className="relative">
+                          <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
                             id="auth-confirm-password"
                             name="confirm-password"
@@ -590,7 +827,7 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                               if (error) setError(null);
                             }}
                             placeholder="Re-enter your password"
-                            className="w-full pl-3 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-slate-400"
+                            className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                           />
                           <button
                             type="button"
@@ -605,6 +842,17 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                             )}
                           </button>
                         </div>
+                        {confirmPassword.length > 0 && (
+                          <p
+                            className={`text-[11px] mt-1 font-medium ${
+                              password === confirmPassword ? 'text-emerald-600' : 'text-red-500'
+                            }`}
+                          >
+                            {password === confirmPassword
+                              ? '✓ Passwords match'
+                              : 'Passwords do not match yet'}
+                          </p>
+                        )}
                       </div>
 
                       <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
@@ -616,10 +864,8 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                           <span className="text-slate-400">v{PRIVACY_VERSION}</span>
                         </div>
                         <p className="text-[11px] text-slate-500 leading-relaxed">
-                          We collect your shop name, email, mobile, and address strictly for POS
-                          tenant setup, invoicing, and compliance verification—never sold or
-                          repurposed. Encrypted at rest &amp; in transit; withdrawable anytime in
-                          Settings.
+                          We collect your shop profile strictly for POS tenant setup, invoicing, and
+                          verification—never sold or repurposed. Withdrawable anytime in Settings.
                         </p>
                         <div className="flex items-start gap-2.5 pt-1">
                           <input
@@ -678,20 +924,71 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                     </div>
                   )}
 
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="w-full py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
-                  >
-                    <span>
-                      {busy
-                        ? 'Please wait...'
-                        : mode === 'signup'
-                          ? 'Create Shop Account'
-                          : 'Sign In'}
-                    </span>
-                    {!busy && <ArrowRight className="w-4 h-4" />}
-                  </button>
+                  {mode === 'signup' && signupStep === 1 ? (
+                    <button
+                      type="button"
+                      onClick={handleNextStep}
+                      className="w-full py-2.5 rounded-xl bg-gradient-to-r from-slate-900 to-emerald-950 text-white text-sm font-semibold hover:from-slate-800 hover:to-emerald-900 transition-all inline-flex items-center justify-center gap-2 shadow-sm"
+                    >
+                      <span>Continue to Security</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  ) : (
+                    <div className={mode === 'signup' ? 'flex gap-2.5' : ''}>
+                      {mode === 'signup' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSignupStep(1);
+                            setError(null);
+                          }}
+                          className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5"
+                        >
+                          <ArrowLeft className="w-4 h-4" /> Back
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="flex-1 w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 text-white text-sm font-semibold hover:from-emerald-700 hover:to-emerald-800 disabled:opacity-50 transition-all inline-flex items-center justify-center gap-2 shadow-sm"
+                      >
+                        <span>
+                          {busy
+                            ? 'Please wait...'
+                            : mode === 'signup'
+                              ? 'Launch My Shop Account'
+                              : 'Sign In'}
+                        </span>
+                        {!busy && <ArrowRight className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  )}
+
+                  <p className="text-center text-[11px] text-slate-500 pt-1">
+                    {mode === 'signin' ? (
+                      <>
+                        New to Business Buddy?{' '}
+                        <button
+                          type="button"
+                          onClick={() => switchMode('signup')}
+                          className="font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
+                        >
+                          Create a shop account
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        Already registered?{' '}
+                        <button
+                          type="button"
+                          onClick={() => switchMode('signin')}
+                          className="font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
+                        >
+                          Sign in instead
+                        </button>
+                      </>
+                    )}
+                  </p>
                 </form>
               </div>
             </div>
