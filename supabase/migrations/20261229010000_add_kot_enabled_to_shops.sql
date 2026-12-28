@@ -7,3 +7,4 @@
 */
 
 ALTER TABLE public.shops ADD COLUMN IF NOT EXISTS kot_enabled boolean NOT NULL DEFAULT false;
+

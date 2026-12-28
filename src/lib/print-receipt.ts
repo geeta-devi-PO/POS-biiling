@@ -74,17 +74,17 @@ function renderKotSectionHtml({
   return `
     ${
       withCutHeader
-        ? `<div class="kot-cut-line"><span>&#9986; - - - CUT HERE FOR KITCHEN (KOT) - - - &#9986;</span></div>`
+        ? `<div class="kot-cut-line"><span>&#9986; - - - CUT HERE - KOT - - - &#9986;</span></div>`
         : ''
     }
     <section class="kot-section${withCutHeader ? ' kot-page-break' : ''}">
-      <div class="kot-banner">KITCHEN ORDER TICKET (KOT)</div>
+      <div class="kot-shop-title">${escapeHtml(shop?.name ?? 'My Shop')}</div>
+      <div class="kot-banner">KOT</div>
       <div class="kot-token-row">
         <span class="kot-token">KOT #${escapeHtml(token)}</span>
         <span class="kot-bill-ref">${escapeHtml(billRef)}</span>
       </div>
       <div class="meta">
-        <div class="row"><span>Shop</span><span>${escapeHtml(shop?.name ?? 'My Shop')}</span></div>
         <div class="row"><span>Time</span><span>${timeText}</span></div>
         <div class="row"><span>Customer</span><span>${escapeHtml(displayCustomer)}</span></div>
         ${bill?.payment_method ? `<div class="row"><span>Mode</span><span>${escapeHtml(bill.payment_method)}</span></div>` : ''}
@@ -151,14 +151,21 @@ export function printKot({ bill, customerName, items, shop, kotNote }: KotPrintO
   .divider { margin: 6px 0; }
   .row { display: flex; justify-content: space-between; gap: 6px; }
   .thanks { text-align: center; margin-top: 10px; font-size: 11px; }
+  .kot-shop-title {
+    text-align: center;
+    font-size: 16px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    margin-bottom: 5px;
+  }
   .kot-banner {
     background: #000;
     color: #fff;
     text-align: center;
     font-size: 14px;
     font-weight: bold;
-    letter-spacing: 1px;
-    padding: 5px 4px;
+    letter-spacing: 2px;
+    padding: 4px;
     margin-bottom: 6px;
   }
   .kot-token-row {
@@ -370,14 +377,21 @@ export function printReceipt({
     padding-top: 8px;
   }
   .kot-section { margin-top: 4px; }
+  .kot-shop-title {
+    text-align: center;
+    font-size: 16px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    margin-bottom: 5px;
+  }
   .kot-banner {
     background: #000;
     color: #fff;
     text-align: center;
     font-size: 14px;
     font-weight: bold;
-    letter-spacing: 1px;
-    padding: 5px 4px;
+    letter-spacing: 2px;
+    padding: 4px;
     margin-bottom: 6px;
   }
   .kot-token-row {
