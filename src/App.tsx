@@ -45,6 +45,7 @@ interface LocalShopExtras {
   phone: string | null;
   address: string | null;
   shop_type: ShopType | null;
+  kot_enabled: boolean;
 }
 
 function readLocalShopExtras(shopId: string): LocalShopExtras {
@@ -57,6 +58,7 @@ function readLocalShopExtras(shopId: string): LocalShopExtras {
         phone: null,
         address: null,
         shop_type: null,
+        kot_enabled: false,
       };
     }
     const parsed = JSON.parse(raw) as Partial<LocalShopExtras>;
@@ -66,6 +68,7 @@ function readLocalShopExtras(shopId: string): LocalShopExtras {
       phone: parsed.phone ?? null,
       address: parsed.address ?? null,
       shop_type: parsed.shop_type ? normalizeShopType(parsed.shop_type) : null,
+      kot_enabled: Boolean(parsed.kot_enabled),
     };
   } catch {
     return {
@@ -74,6 +77,7 @@ function readLocalShopExtras(shopId: string): LocalShopExtras {
       phone: null,
       address: null,
       shop_type: null,
+      kot_enabled: false,
     };
   }
 }
@@ -299,6 +303,7 @@ export default function App() {
             : (latestExtras.shop_type ?? 'restaurant'),
         gst_number: 'gst_number' in row ? row.gst_number : latestExtras.gst_number,
         fssai_number: 'fssai_number' in row ? row.fssai_number : latestExtras.fssai_number,
+        kot_enabled: 'kot_enabled' in row ? Boolean(row.kot_enabled) : latestExtras.kot_enabled,
         phone: 'phone' in row ? row.phone : latestExtras.phone,
         address: 'address' in row ? row.address : latestExtras.address,
       });
@@ -318,7 +323,7 @@ export default function App() {
       if (err) {
         const missingExtraCol =
           err.code === 'PGRST204' ||
-          /gst_number|fssai_number/i.test(err.message);
+          /gst_number|fssai_number|kot_enabled/i.test(err.message);
         if (!missingExtraCol) return err.message;
 
         const cols = dbShopColumnsRef.current;
@@ -329,6 +334,7 @@ export default function App() {
         };
         if (cols.has('gst_number')) corePayload.gst_number = values.gst_number;
         if (cols.has('fssai_number')) corePayload.fssai_number = values.fssai_number;
+        if (cols.has('kot_enabled')) corePayload.kot_enabled = values.kot_enabled;
 
         const { error: coreErr } = await supabase
           .from('shops')
@@ -339,6 +345,7 @@ export default function App() {
         writeLocalShopExtras(shop.id, {
           gst_number: values.gst_number,
           fssai_number: values.fssai_number,
+          kot_enabled: values.kot_enabled,
         });
       }
       await refreshShop();

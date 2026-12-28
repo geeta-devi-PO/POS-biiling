@@ -119,6 +119,7 @@ export interface Shop {
   tax_rate: number;
   gst_number?: string | null;
   fssai_number?: string | null;
+  kot_enabled?: boolean;
   status?: ShopStatus;
   status_reason?: string | null;
   status_updated_at?: string | null;

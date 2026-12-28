@@ -43,6 +43,7 @@ export default function Settings() {
   const [taxRate, setTaxRate] = useState(String(shop?.tax_rate ?? 5));
   const [gstNumber, setGstNumber] = useState(shop?.gst_number ?? '');
   const [fssaiNumber, setFssaiNumber] = useState(shop?.fssai_number ?? '');
+  const [kotEnabled, setKotEnabled] = useState(Boolean(shop?.kot_enabled));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -157,6 +158,7 @@ export default function Settings() {
     setTaxRate(String(shop.tax_rate));
     setGstNumber(shop.gst_number ?? '');
     setFssaiNumber(shop.fssai_number ?? '');
+    setKotEnabled(Boolean(shop.kot_enabled));
     void loadLatestRequest();
   }, [shop, loadLatestRequest]);
 
@@ -245,6 +247,7 @@ export default function Settings() {
       tax_rate: rate,
       gst_number: cleanGst || null,
       fssai_number: cleanFssai || null,
+      kot_enabled: kotEnabled,
     });
     setSaving(false);
     if (err) setError(err);
@@ -705,6 +708,23 @@ export default function Settings() {
                 />
               </label>
             </div>
+
+            <label className="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:border-slate-300 transition-colors">
+              <input
+                type="checkbox"
+                checked={kotEnabled}
+                onChange={(e) => setKotEnabled(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-emerald-600 shrink-0"
+              />
+              <div>
+                <span className="block text-xs font-semibold text-slate-900">
+                  Enable KOT (Kitchen Order Ticket)
+                </span>
+                <span className="block text-[11px] text-slate-500 mt-0.5">
+                  Shows a Print KOT button and table/order note inside Billing for kitchen preparation tickets.
+                </span>
+              </div>
+            </label>
 
             <div className="pt-2 flex justify-end">
               <button

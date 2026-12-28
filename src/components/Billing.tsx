@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   FileEdit,
-  FileText,
   Mic,
   MicOff,
   Minus,
@@ -19,13 +18,7 @@ import {
 } from 'lucide-react';
 import type { Bill, CartLine, Product } from '@/lib/types';
 import { useShop, formatMoney } from '@/lib/shop-context';
-import {
-  isKotEnabled,
-  printA4Bill,
-  printKot,
-  printReceipt,
-  setKotEnabled,
-} from '@/lib/print-receipt';
+import { printKot, printReceipt } from '@/lib/print-receipt';
 import { checkout, type CheckoutPayload } from '@/lib/db';
 import { parseVoiceBillCommand } from '@/lib/voice-bill-parser';
 
@@ -99,9 +92,14 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<Bill | null>(null);
-  const [includeKot, setIncludeKot] = useState<boolean>(() => isKotEnabled());
+  const kotAllowed = Boolean(shop?.kot_enabled);
+  const [includeKot, setIncludeKot] = useState<boolean>(kotAllowed);
   const [kotNote, setKotNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setIncludeKot(Boolean(shop?.kot_enabled));
+  }, [shop?.kot_enabled]);
 
   // Custom item billing state
   const [customName, setCustomName] = useState('');
@@ -682,33 +680,31 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
             </div>
           </div>
           <div className="p-6 pt-0 space-y-2.5">
-            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-2">
-              <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
-                <span className="inline-flex items-center gap-2 text-xs font-semibold text-amber-900">
-                  <UtensilsCrossed className="w-3.5 h-3.5 text-amber-700" />
-                  Include KOT with POS Bill
-                </span>
-                <input
-                  type="checkbox"
-                  checked={includeKot}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setIncludeKot(checked);
-                    setKotEnabled(checked);
-                  }}
-                  className="h-4 w-4 accent-emerald-600 rounded"
-                />
-              </label>
-              {includeKot && (
-                <input
-                  value={kotNote}
-                  onChange={(e) => setKotNote(e.target.value)}
-                  placeholder="Optional Table / Kitchen note (e.g. Table 4, Less spicy)"
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-amber-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400/30"
-                />
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-2.5">
+            {kotAllowed && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-2">
+                <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-amber-900">
+                    <UtensilsCrossed className="w-3.5 h-3.5 text-amber-700" />
+                    Include KOT with POS Bill
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={includeKot}
+                    onChange={(e) => setIncludeKot(e.target.checked)}
+                    className="h-4 w-4 accent-emerald-600 rounded"
+                  />
+                </label>
+                {includeKot && (
+                  <input
+                    value={kotNote}
+                    onChange={(e) => setKotNote(e.target.value)}
+                    placeholder="Optional Table / Kitchen note (e.g. Table 4, Less spicy)"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-amber-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400/30"
+                  />
+                )}
+              </div>
+            )}
+            <div className={kotAllowed ? 'grid grid-cols-2 gap-2.5' : 'flex'}>
               <button
                 type="button"
                 onClick={() =>
@@ -716,43 +712,32 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
                     bill: receipt,
                     items: receipt.bill_items ?? [],
                     shop,
-                    includeKot,
+                    includeKot: kotAllowed && includeKot,
                     kotNote,
                   })
                 }
-                className="py-3 px-3 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition-colors inline-flex items-center justify-center gap-2"
+                className="flex-1 py-3 px-3 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition-colors inline-flex items-center justify-center gap-2"
               >
                 <Printer className="w-4 h-4" />
-                {includeKot ? 'POS + KOT Print' : 'POS Print (80mm)'}
+                {kotAllowed && includeKot ? 'POS + KOT Print' : 'POS Print (80mm)'}
               </button>
-              <button
-                type="button"
-                onClick={() =>
-                  printKot({
-                    bill: receipt,
-                    items: receipt.bill_items ?? [],
-                    shop,
-                    kotNote,
-                  })
-                }
-                className="py-3 px-3 rounded-xl bg-amber-500 text-slate-950 text-sm font-semibold hover:bg-amber-600 transition-colors inline-flex items-center justify-center gap-2"
-              >
-                <UtensilsCrossed className="w-4 h-4" /> KOT Only
-              </button>
+              {kotAllowed && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    printKot({
+                      bill: receipt,
+                      items: receipt.bill_items ?? [],
+                      shop,
+                      kotNote,
+                    })
+                  }
+                  className="py-3 px-3 rounded-xl bg-amber-500 text-slate-950 text-sm font-semibold hover:bg-amber-600 transition-colors inline-flex items-center justify-center gap-2"
+                >
+                  <UtensilsCrossed className="w-4 h-4" /> KOT Only
+                </button>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                printA4Bill({
-                  bill: receipt,
-                  items: receipt.bill_items ?? [],
-                  shop,
-                })
-              }
-              className="w-full py-2.5 px-3 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-medium hover:bg-slate-50 transition-colors inline-flex items-center justify-center gap-2"
-            >
-              <FileText className="w-4 h-4 text-emerald-600" /> A4 Bill Print
-            </button>
             <button
               type="button"
               onClick={() => {
@@ -1488,6 +1473,35 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
             <div className="flex items-start gap-2 p-3 rounded-lg bg-red-50 text-red-600 text-xs">
               <X className="w-4 h-4 shrink-0 mt-0.5" />
               {error}
+            </div>
+          )}
+
+          {kotAllowed && (
+            <div className="grid grid-cols-[1fr_auto] gap-2">
+              <input
+                value={kotNote}
+                onChange={(e) => setKotNote(e.target.value)}
+                placeholder="Table / KOT note (optional)"
+                className="px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+              <button
+                type="button"
+                disabled={cart.length === 0}
+                onClick={() =>
+                  printKot({
+                    customerName,
+                    kotNote,
+                    items: cart.map((l) => ({
+                      product_name: l.unitLabel ? `${l.name} (${l.unitLabel})` : l.name,
+                      quantity: l.quantity,
+                    })),
+                    shop,
+                  })
+                }
+                className="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-semibold hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+              >
+                <UtensilsCrossed className="w-3.5 h-3.5" /> Print KOT
+              </button>
             </div>
           )}
 

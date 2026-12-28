@@ -36,22 +36,30 @@ interface PrintOptions {
 }
 
 export interface KotPrintOptions {
-  bill: Bill;
-  items: BillItem[];
+  bill?: Bill;
+  customerName?: string;
+  items: Pick<BillItem, 'product_name' | 'quantity'>[];
   shop: Shop | null;
   kotNote?: string;
 }
 
 function renderKotSectionHtml({
   bill,
+  customerName,
   items,
   shop,
   kotNote,
   withCutHeader,
 }: KotPrintOptions & { withCutHeader: boolean }): string {
-  const token = getKotToken(bill.bill_number);
+  const now = new Date();
+  const billRef =
+    bill?.bill_number ??
+    `ORD-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+  const token = bill ? getKotToken(bill.bill_number) : billRef.replace(/^ORD-/, '');
   const totalQty = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
   const noteClean = (kotNote || '').trim();
+  const timeText = bill ? new Date(bill.created_at).toLocaleString('en-IN') : now.toLocaleString('en-IN');
+  const displayCustomer = bill?.customer_name || customerName || 'Walk-in';
 
   const kotRows = items
     .map(
@@ -73,13 +81,13 @@ function renderKotSectionHtml({
       <div class="kot-banner">KITCHEN ORDER TICKET (KOT)</div>
       <div class="kot-token-row">
         <span class="kot-token">KOT #${escapeHtml(token)}</span>
-        <span class="kot-bill-ref">${escapeHtml(bill.bill_number)}</span>
+        <span class="kot-bill-ref">${escapeHtml(billRef)}</span>
       </div>
       <div class="meta">
         <div class="row"><span>Shop</span><span>${escapeHtml(shop?.name ?? 'My Shop')}</span></div>
-        <div class="row"><span>Time</span><span>${new Date(bill.created_at).toLocaleString('en-IN')}</span></div>
-        <div class="row"><span>Customer</span><span>${escapeHtml(bill.customer_name || 'Walk-in')}</span></div>
-        <div class="row"><span>Mode</span><span>${escapeHtml(bill.payment_method)}</span></div>
+        <div class="row"><span>Time</span><span>${timeText}</span></div>
+        <div class="row"><span>Customer</span><span>${escapeHtml(displayCustomer)}</span></div>
+        ${bill?.payment_method ? `<div class="row"><span>Mode</span><span>${escapeHtml(bill.payment_method)}</span></div>` : ''}
         ${
           noteClean
             ? `<div class="kot-note-box"><strong>Table / Note:</strong> ${escapeHtml(noteClean)}</div>`
@@ -107,10 +115,15 @@ function renderKotSectionHtml({
   `;
 }
 
-export function printKot({ bill, items, shop, kotNote }: KotPrintOptions) {
-  const token = getKotToken(bill.bill_number);
+export function printKot({ bill, customerName, items, shop, kotNote }: KotPrintOptions) {
+  const now = new Date();
+  const billRef =
+    bill?.bill_number ??
+    `ORD-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+  const token = bill ? getKotToken(bill.bill_number) : billRef.replace(/^ORD-/, '');
   const kotHtml = renderKotSectionHtml({
     bill,
+    customerName,
     items,
     shop,
     kotNote,
@@ -121,7 +134,7 @@ export function printKot({ bill, items, shop, kotNote }: KotPrintOptions) {
 <html>
 <head>
 <meta charset="utf-8" />
-<title>KOT-${escapeHtml(token)} (${escapeHtml(bill.bill_number)})</title>
+<title>KOT-${escapeHtml(token)} (${escapeHtml(billRef)})</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -302,7 +315,7 @@ export function printReceipt({
 }: PrintOptions) {
   const money = (v: number) => formatMoney(v, shop);
   const taxRatePct = shop?.tax_rate ?? 5;
-  const shouldIncludeKot = includeKot ?? isKotEnabled();
+  const shouldIncludeKot = includeKot ?? Boolean(shop?.kot_enabled);
 
   const rows = items
     .map(

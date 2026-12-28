@@ -3,12 +3,10 @@ import { AlertCircle, ChevronDown, FileCheck2, FileText, Printer, Receipt, Utens
 import { supabase } from '@/lib/supabase';
 import type { Bill, BillItem } from '@/lib/types';
 import {
-  isKotEnabled,
   printA4Bill,
   printGstInvoice,
   printKot,
   printReceipt,
-  setKotEnabled,
 } from '@/lib/print-receipt';
 import { formatDate } from '@/lib/utils';
 import { formatMoney, useShop } from '@/lib/shop-context';
@@ -21,7 +19,12 @@ export default function Sales() {
   const [selected, setSelected] = useState<Bill | null>(null);
   const [items, setItems] = useState<BillItem[]>([]);
   const [loadingItems, setLoadingItems] = useState(false);
-  const [includeKot, setIncludeKot] = useState<boolean>(() => isKotEnabled());
+  const kotAllowed = Boolean(shop?.kot_enabled);
+  const [includeKot, setIncludeKot] = useState<boolean>(kotAllowed);
+
+  useEffect(() => {
+    setIncludeKot(Boolean(shop?.kot_enabled));
+  }, [shop?.kot_enabled]);
 
   const gstDialogRef = useRef<HTMLDialogElement | null>(null);
   const gstTitleId = useId();
@@ -281,42 +284,47 @@ export default function Sales() {
                 <span>Total</span>
                 <span>{formatMoney(selected.total, shop)}</span>
               </div>
-              <label className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 cursor-pointer select-none">
-                <span className="inline-flex items-center gap-2 text-xs font-semibold text-amber-900">
-                  <UtensilsCrossed className="w-3.5 h-3.5 text-amber-700" />
-                  Include KOT with POS Bill
-                </span>
-                <input
-                  type="checkbox"
-                  checked={includeKot}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setIncludeKot(checked);
-                    setKotEnabled(checked);
-                  }}
-                  className="h-4 w-4 accent-emerald-600 rounded"
-                />
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+              {kotAllowed && (
+                <label className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 cursor-pointer select-none">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-amber-900">
+                    <UtensilsCrossed className="w-3.5 h-3.5 text-amber-700" />
+                    Include KOT with POS Bill
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={includeKot}
+                    onChange={(e) => setIncludeKot(e.target.checked)}
+                    className="h-4 w-4 accent-emerald-600 rounded"
+                  />
+                </label>
+              )}
+              <div className={kotAllowed ? 'grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2' : 'mt-2'}>
                 <button
                   type="button"
                   onClick={() =>
-                    printReceipt({ bill: selected, items, shop, includeKot })
+                    printReceipt({
+                      bill: selected,
+                      items,
+                      shop,
+                      includeKot: kotAllowed && includeKot,
+                    })
                   }
                   disabled={loadingItems}
                   className="w-full py-2.5 px-3 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
                 >
                   <Printer className="w-4 h-4" />
-                  {includeKot ? 'POS + KOT Print' : 'POS Print'}
+                  {kotAllowed && includeKot ? 'POS + KOT Print' : 'POS Print'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => printKot({ bill: selected, items, shop })}
-                  disabled={loadingItems}
-                  className="w-full py-2.5 px-3 rounded-xl bg-amber-500 text-slate-950 text-sm font-semibold hover:bg-amber-600 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
-                >
-                  <UtensilsCrossed className="w-4 h-4" /> KOT Only
-                </button>
+                {kotAllowed && (
+                  <button
+                    type="button"
+                    onClick={() => printKot({ bill: selected, items, shop })}
+                    disabled={loadingItems}
+                    className="w-full py-2.5 px-3 rounded-xl bg-amber-500 text-slate-950 text-sm font-semibold hover:bg-amber-600 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
+                  >
+                    <UtensilsCrossed className="w-4 h-4" /> KOT Only
+                  </button>
+                )}
               </div>
               <button
                 type="button"

@@ -7,6 +7,7 @@ export interface ShopUpdateValues {
   tax_rate: number;
   gst_number: string | null;
   fssai_number: string | null;
+  kot_enabled: boolean;
 }
 
 export interface ShopContextValue {
