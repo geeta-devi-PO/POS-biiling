@@ -1,10 +1,202 @@
 import type { Bill, BillItem, Shop } from '@/lib/types';
 import { formatMoney } from '@/lib/shop-context';
 
+const KOT_PREF_KEY = 'bb_pos_print_kot';
+
+export function isKotEnabled(): boolean {
+  try {
+    const raw = window.localStorage.getItem(KOT_PREF_KEY);
+    if (raw === null) return true; // Enabled by default
+    return raw === 'true';
+  } catch {
+    return true;
+  }
+}
+
+export function setKotEnabled(enabled: boolean): void {
+  try {
+    window.localStorage.setItem(KOT_PREF_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getKotToken(billNumber: string): string {
+  const parts = (billNumber || '').split('-').filter(Boolean);
+  const tail = parts[parts.length - 1] ?? billNumber;
+  return tail || '001';
+}
+
 interface PrintOptions {
   bill: Bill;
   items: BillItem[];
   shop: Shop | null;
+  includeKot?: boolean;
+  kotNote?: string;
+}
+
+export interface KotPrintOptions {
+  bill: Bill;
+  items: BillItem[];
+  shop: Shop | null;
+  kotNote?: string;
+}
+
+function renderKotSectionHtml({
+  bill,
+  items,
+  shop,
+  kotNote,
+  withCutHeader,
+}: KotPrintOptions & { withCutHeader: boolean }): string {
+  const token = getKotToken(bill.bill_number);
+  const totalQty = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
+  const noteClean = (kotNote || '').trim();
+
+  const kotRows = items
+    .map(
+      (item) => `
+        <tr class="kot-item-row">
+          <td class="kot-qty">${item.quantity}</td>
+          <td class="kot-name">${escapeHtml(item.product_name)}</td>
+        </tr>`
+    )
+    .join('');
+
+  return `
+    ${
+      withCutHeader
+        ? `<div class="kot-cut-line"><span>&#9986; - - - CUT HERE FOR KITCHEN (KOT) - - - &#9986;</span></div>`
+        : ''
+    }
+    <section class="kot-section${withCutHeader ? ' kot-page-break' : ''}">
+      <div class="kot-banner">KITCHEN ORDER TICKET (KOT)</div>
+      <div class="kot-token-row">
+        <span class="kot-token">KOT #${escapeHtml(token)}</span>
+        <span class="kot-bill-ref">${escapeHtml(bill.bill_number)}</span>
+      </div>
+      <div class="meta">
+        <div class="row"><span>Shop</span><span>${escapeHtml(shop?.name ?? 'My Shop')}</span></div>
+        <div class="row"><span>Time</span><span>${new Date(bill.created_at).toLocaleString('en-IN')}</span></div>
+        <div class="row"><span>Customer</span><span>${escapeHtml(bill.customer_name || 'Walk-in')}</span></div>
+        <div class="row"><span>Mode</span><span>${escapeHtml(bill.payment_method)}</span></div>
+        ${
+          noteClean
+            ? `<div class="kot-note-box"><strong>Table / Note:</strong> ${escapeHtml(noteClean)}</div>`
+            : ''
+        }
+      </div>
+      <table class="kot-table">
+        <thead>
+          <tr>
+            <th class="kot-qty-h">QTY</th>
+            <th class="kot-name-h">ITEM</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${kotRows}
+        </tbody>
+      </table>
+      <div class="divider"></div>
+      <div class="row kot-summary">
+        <span>Items: ${items.length}</span>
+        <span>Total Qty: ${totalQty}</span>
+      </div>
+      <p class="thanks">Prepare promptly &middot; Check items before serving</p>
+    </section>
+  `;
+}
+
+export function printKot({ bill, items, shop, kotNote }: KotPrintOptions) {
+  const token = getKotToken(bill.bill_number);
+  const kotHtml = renderKotSectionHtml({
+    bill,
+    items,
+    shop,
+    kotNote,
+    withCutHeader: false,
+  });
+
+  const html = `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>KOT-${escapeHtml(token)} (${escapeHtml(bill.bill_number)})</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Courier New', monospace;
+    width: 80mm;
+    margin: 0 auto;
+    padding: 6mm 4mm;
+    color: #000;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .meta, .divider { border-bottom: 1px dashed #000; }
+  .meta { padding: 6px 0; margin-bottom: 6px; }
+  .divider { margin: 6px 0; }
+  .row { display: flex; justify-content: space-between; gap: 6px; }
+  .thanks { text-align: center; margin-top: 10px; font-size: 11px; }
+  .kot-banner {
+    background: #000;
+    color: #fff;
+    text-align: center;
+    font-size: 14px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    padding: 5px 4px;
+    margin-bottom: 6px;
+  }
+  .kot-token-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 2px solid #000;
+    padding-bottom: 4px;
+    margin-bottom: 4px;
+  }
+  .kot-token { font-size: 18px; font-weight: bold; }
+  .kot-bill-ref { font-size: 11px; font-weight: bold; }
+  .kot-note-box {
+    margin-top: 5px;
+    border: 1px solid #000;
+    padding: 4px 6px;
+    font-size: 12px;
+    background: #f5f5f5;
+  }
+  .kot-table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+  .kot-qty-h { text-align: left; width: 46px; font-size: 11px; border-bottom: 1px solid #000; padding-bottom: 3px; }
+  .kot-name-h { text-align: left; font-size: 11px; border-bottom: 1px solid #000; padding-bottom: 3px; }
+  .kot-item-row td { padding: 5px 0; border-bottom: 1px dotted #999; vertical-align: top; }
+  .kot-qty { font-size: 16px; font-weight: bold; width: 46px; }
+  .kot-name { font-size: 14px; font-weight: bold; }
+  .kot-summary { font-size: 13px; font-weight: bold; margin-top: 4px; }
+  @page { margin: 0; }
+  @media print {
+    body { width: 80mm; }
+    .kot-banner { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+  ${kotHtml}
+  <script>
+    window.addEventListener('load', () => {
+      setTimeout(() => { window.print(); }, 150);
+    });
+  </script>
+</body>
+</html>`;
+
+  const win = window.open('', '_blank', 'width=420,height=560');
+  if (!win) {
+    alert('Please allow pop-ups to print KOT.');
+    return;
+  }
+  win.document.write(html);
+  win.document.close();
+  win.focus();
 }
 
 export interface GstInvoiceOptions {
@@ -101,9 +293,16 @@ function formatAmountInWords(amount: number, currencyCode: string): string {
   return `${unitName} ${wholeWords} Only`;
 }
 
-export function printReceipt({ bill, items, shop }: PrintOptions) {
+export function printReceipt({
+  bill,
+  items,
+  shop,
+  includeKot,
+  kotNote,
+}: PrintOptions) {
   const money = (v: number) => formatMoney(v, shop);
   const taxRatePct = shop?.tax_rate ?? 5;
+  const shouldIncludeKot = includeKot ?? isKotEnabled();
 
   const rows = items
     .map(
@@ -115,11 +314,15 @@ export function printReceipt({ bill, items, shop }: PrintOptions) {
     )
     .join('');
 
+  const kotSection = shouldIncludeKot
+    ? renderKotSectionHtml({ bill, items, shop, kotNote, withCutHeader: true })
+    : '';
+
   const html = `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8" />
-<title>${escapeHtml(bill.bill_number)}</title>
+<title>${escapeHtml(bill.bill_number)}${shouldIncludeKot ? ' + KOT' : ''}</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -136,7 +339,7 @@ export function printReceipt({ bill, items, shop }: PrintOptions) {
   .meta, .divider { border-bottom: 1px dashed #000; }
   .meta { padding: 6px 0; margin-bottom: 6px; }
   .divider { margin: 6px 0; }
-  .row { display: flex; justify-content: space-between; }
+  .row { display: flex; justify-content: space-between; gap: 6px; }
   .muted { font-size: 11px; color: #333; }
   table { width: 100%; border-collapse: collapse; }
   td { padding: 3px 0; vertical-align: top; }
@@ -144,8 +347,57 @@ export function printReceipt({ bill, items, shop }: PrintOptions) {
   .qty { display: block; font-size: 10px; color: #333; }
   .total td { font-size: 15px; font-weight: bold; padding-top: 6px; }
   .thanks { text-align: center; margin-top: 10px; font-size: 11px; }
+  .kot-cut-line {
+    text-align: center;
+    font-size: 10px;
+    letter-spacing: 0.4px;
+    color: #333;
+    border-top: 1px dashed #000;
+    margin: 16px 0 12px;
+    padding-top: 8px;
+  }
+  .kot-section { margin-top: 4px; }
+  .kot-banner {
+    background: #000;
+    color: #fff;
+    text-align: center;
+    font-size: 14px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    padding: 5px 4px;
+    margin-bottom: 6px;
+  }
+  .kot-token-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 2px solid #000;
+    padding-bottom: 4px;
+    margin-bottom: 4px;
+  }
+  .kot-token { font-size: 18px; font-weight: bold; }
+  .kot-bill-ref { font-size: 11px; font-weight: bold; }
+  .kot-note-box {
+    margin-top: 5px;
+    border: 1px solid #000;
+    padding: 4px 6px;
+    font-size: 12px;
+    background: #f5f5f5;
+  }
+  .kot-table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+  .kot-qty-h { text-align: left; width: 46px; font-size: 11px; border-bottom: 1px solid #000; padding-bottom: 3px; }
+  .kot-name-h { text-align: left; font-size: 11px; border-bottom: 1px solid #000; padding-bottom: 3px; }
+  .kot-item-row td { padding: 5px 0; border-bottom: 1px dotted #999; vertical-align: top; }
+  .kot-qty { font-size: 16px; font-weight: bold; width: 46px; }
+  .kot-name { font-size: 14px; font-weight: bold; }
+  .kot-summary { font-size: 13px; font-weight: bold; margin-top: 4px; }
   @page { margin: 0; }
-  @media print { body { width: 80mm; } }
+  @media print {
+    body { width: 80mm; }
+    .kot-cut-line { display: none; }
+    .kot-page-break { page-break-before: always; break-before: page; padding-top: 6mm; }
+    .kot-banner { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
 </style>
 </head>
 <body>
@@ -176,10 +428,16 @@ export function printReceipt({ bill, items, shop }: PrintOptions) {
     <tr><td>TOTAL (${escapeHtml(bill.payment_method)})</td><td class="right">${money(bill.total)}</td></tr>
   </table>
   <p class="thanks">Thank you! Visit again!</p>
+  ${kotSection}
+  <script>
+    window.addEventListener('load', () => {
+      setTimeout(() => { window.print(); }, 150);
+    });
+  </script>
 </body>
 </html>`;
 
-  const win = window.open('', '_blank', 'width=420,height=640');
+  const win = window.open('', '_blank', 'width=420,height=720');
   if (!win) {
     alert('Please allow pop-ups to print bills.');
     return;
@@ -187,7 +445,6 @@ export function printReceipt({ bill, items, shop }: PrintOptions) {
   win.document.write(html);
   win.document.close();
   win.focus();
-  win.print();
 }
 
 export function printGstInvoice({
