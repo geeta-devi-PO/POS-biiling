@@ -1,6 +1,60 @@
 import type { Bill, BillItem, Shop } from '@/lib/types';
 import { formatMoney } from '@/lib/shop-context';
 
+export function printHtmlInSameTab(html: string): void {
+  const EXISTING_ID = 'bb-print-frame';
+  document.getElementById(EXISTING_ID)?.remove();
+
+  const iframe = document.createElement('iframe');
+  iframe.id = EXISTING_ID;
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  iframe.style.opacity = '0';
+  iframe.style.pointerEvents = 'none';
+
+  document.body.appendChild(iframe);
+
+  const cleanup = () => {
+    setTimeout(() => {
+      iframe.remove();
+    }, 500);
+  };
+
+  let printed = false;
+  const triggerPrint = () => {
+    if (printed) return;
+    printed = true;
+    const frameWin = iframe.contentWindow;
+    if (!frameWin) {
+      cleanup();
+      return;
+    }
+    frameWin.addEventListener('afterprint', cleanup, { once: true });
+    setTimeout(() => {
+      frameWin.focus();
+      frameWin.print();
+    }, 80);
+    setTimeout(cleanup, 60_000);
+  };
+
+  const doc = iframe.contentDocument ?? iframe.contentWindow?.document;
+  if (!doc) {
+    cleanup();
+    return;
+  }
+
+  iframe.onload = triggerPrint;
+  doc.open();
+  doc.write(html);
+  doc.close();
+  setTimeout(triggerPrint, 250);
+}
+
 const KOT_PREF_KEY = 'bb_pos_print_kot';
 const POS_FONT_SIZE_KEY = 'bb_pos_print_font_size';
 
@@ -232,25 +286,13 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
 </head>
 <body>
   ${kotHtml}
-  <script>
-    window.addEventListener('load', () => {
-      setTimeout(() => { window.print(); }, 150);
-    });
-  </script>
 </body>
 </html>`;
 
-    const win = window.open('', '_blank', 'width=420,height=560');
-    if (!win) {
-      alert('Please allow pop-ups to print KOT.');
-      return;
-    }
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-  }
+  printHtmlInSameTab(html);
+}
 
-  export interface GstInvoiceOptions {
+export interface GstInvoiceOptions {
     bill: Bill;
     items: BillItem[];
     shop: Shop | null;
@@ -488,25 +530,13 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
   </table>
   <p class="thanks">Thank you! Visit again!</p>
   ${kotSection}
-  <script>
-    window.addEventListener('load', () => {
-      setTimeout(() => { window.print(); }, 150);
-    });
-  </script>
 </body>
 </html>`;
 
-    const win = window.open('', '_blank', 'width=420,height=720');
-    if (!win) {
-      alert('Please allow pop-ups to print bills.');
-      return;
-    }
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-  }
+  printHtmlInSameTab(html);
+}
 
-  export function printGstInvoice({
+export function printGstInvoice({
     bill,
     items,
     shop,
@@ -938,26 +968,13 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
       Generated via Business Buddy POS &middot; All rights reserved by BB.com since 2026.
     </p>
   </div>
-
-  <script>
-    window.addEventListener('load', () => {
-      setTimeout(() => { window.print(); }, 150);
-    });
-  </script>
 </body>
 </html>`;
 
-    const win = window.open('', '_blank', 'width=940,height=820');
-    if (!win) {
-      alert('Please allow pop-ups to generate and print the GST invoice.');
-      return;
-    }
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-  }
+  printHtmlInSameTab(html);
+}
 
-  export function printA4Bill({ bill, items, shop }: PrintOptions) {
+export function printA4Bill({ bill, items, shop }: PrintOptions) {
     const money = (v: number) => formatMoney(v, shop);
     const grossSubtotal = round2(bill.subtotal);
     const discountAmt = round2(Math.max(bill.discount, 0));
@@ -1233,21 +1250,8 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
       Business Buddy POS &middot; All rights reserved by BB.com since 2026.
     </p>
   </div>
-
-  <script>
-    window.addEventListener('load', () => {
-      setTimeout(() => { window.print(); }, 150);
-    });
-  </script>
 </body>
 </html>`;
 
-    const win = window.open('', '_blank', 'width=940,height=820');
-    if (!win) {
-      alert('Please allow pop-ups to print the A4 bill.');
-      return;
-    }
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-  }
+  printHtmlInSameTab(html);
+}

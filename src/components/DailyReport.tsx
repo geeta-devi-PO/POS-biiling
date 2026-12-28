@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Banknote, CreditCard, FileText, Printer, Smartphone, Store } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import type { Bill, BillItem, Shop } from '@/lib/types';
-import { formatMoney } from '@/lib/shop-context';
-import { useShop } from '@/lib/shop-context';
+import type { Bill, BillItem } from '@/lib/types';
+import { formatMoney, useShop } from '@/lib/shop-context';
+import { printHtmlInSameTab } from '@/lib/print-receipt';
 
 const DIGITAL_METHODS = new Set(['Card', 'UPI', 'Other']);
 
@@ -95,7 +95,6 @@ export default function DailyReport() {
 
   function printReport() {
     if (!shop) return;
-    const symbol = shop.currency_symbol;
     const money = (v: number) => formatMoney(v, shop);
     const dateLabel = new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', {
       weekday: 'long',
@@ -149,15 +148,7 @@ export default function DailyReport() {
   <p class="center" style="margin-top:10px">*** End of Report ***</p>
 </body></html>`;
 
-    const win = window.open('', '_blank', 'width=420,height=680');
-    if (!win) {
-      alert('Please allow pop-ups to print the report.');
-      return;
-    }
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-    win.print();
+    printHtmlInSameTab(html);
   }
 
   if (loading) {
