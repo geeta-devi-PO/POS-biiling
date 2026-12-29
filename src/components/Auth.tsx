@@ -90,7 +90,12 @@ const VERTICALS = [
 ];
 
 export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup'>(() =>
+    typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('mode') === 'signup'
+      ? 'signup'
+      : 'signin'
+  );
   const [signupStep, setSignupStep] = useState<1 | 2>(1);
   const [shopType, setShopType] = useState<ShopType>('grocery');
   const [restaurantName, setRestaurantName] = useState('');
@@ -300,36 +305,36 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
               </div>
             </div>
 
-              <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 text-xs font-medium text-slate-300">
-                <a href="#capabilities" className="hover:text-white transition-colors">
-                  Capabilities
-                </a>
-                <a href="#industries" className="hover:text-white transition-colors">
-                  Industries
-                </a>
-                <a href="#faq" className="hover:text-white transition-colors">
-                  FAQ
-                </a>
-                {onOpenAdmin && (
-                  <button
-                    type="button"
-                    onClick={onOpenAdmin}
-                    className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Admin Portal
-                  </button>
-                )}
-              </nav>
-
-              <div className="flex items-center gap-2">
+            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 text-xs font-medium text-slate-300">
+              <a href="#capabilities" className="hover:text-white transition-colors">
+                Capabilities
+              </a>
+              <a href="#industries" className="hover:text-white transition-colors">
+                Industries
+              </a>
+              <a href="#faq" className="hover:text-white transition-colors">
+                FAQ
+              </a>
+              {onOpenAdmin && (
                 <button
                   type="button"
-                  onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
-                  className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors"
+                  onClick={onOpenAdmin}
+                  className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors"
                 >
-                  {mode === 'signin' ? 'Create Account' : 'Sign In'}
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Admin Portal
                 </button>
-              </div>
+              )}
+            </nav>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
+                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors"
+              >
+                {mode === 'signin' ? 'Create Account' : 'Sign In'}
+              </button>
+            </div>
           </div>
         </header>
 
@@ -343,661 +348,652 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
               </div>
 
               <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight leading-[1.12] text-white">
-                One intelligent POS for{' '}
+                Cloud{' '}
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-sky-300">
-                  modern global commerce
+                POS, Billing &amp; Inventory
+              </span>{' '}
+              for modern commerce.
+            </h1>
+
+            <p className="text-base sm:text-lg text-slate-300 max-w-xl leading-relaxed">
+              Power retail POS counters, supermarkets, garment stores, and restaurants from one
+              cloud workspace—with fast GST billing, voice custom bills, and handwritten bill OCR
+              inventory control.
+            </p>
+
+            {/* Supported Currencies Strip */}
+            <div className="flex flex-wrap items-center gap-2">
+              {GLOBAL_CURRENCIES.map((cur) => (
+                <span
+                  key={cur}
+                  className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs font-medium text-slate-200"
+                >
+                  {cur}
                 </span>
-                .
-              </h1>
+              ))}
+            </div>
 
-              <p className="text-base sm:text-lg text-slate-300 max-w-xl leading-relaxed">
-                Power retail counters, supermarkets, apparel boutiques, and restaurants from a
-                single cloud workspace—with multi-currency tax invoicing, bill OCR import, and
-                real-time stock control.
-              </p>
-
-              {/* Supported Currencies Strip */}
-              <div className="flex flex-wrap items-center gap-2">
-                {GLOBAL_CURRENCIES.map((cur) => (
-                  <span
-                    key={cur}
-                    className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs font-medium text-slate-200"
-                  >
-                    {cur}
-                  </span>
-                ))}
+            {/* Showcase Command Preview Card */}
+            <div className="hidden sm:grid grid-cols-3 gap-3 pt-2 max-w-xl">
+              <div className="rounded-2xl bg-white/5 border border-white/10 p-4 backdrop-blur-sm">
+                <div className="flex items-center gap-2 text-emerald-300 text-xs font-medium mb-1.5">
+                  <Receipt className="w-4 h-4" /> Smart Billing
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Catalog + Custom Bills with Offer Price &amp; % Discount sync.
+                </p>
               </div>
-
-              {/* Showcase Command Preview Card */}
-              <div className="hidden sm:grid grid-cols-3 gap-3 pt-2 max-w-xl">
-                <div className="rounded-2xl bg-white/5 border border-white/10 p-4 backdrop-blur-sm">
-                  <div className="flex items-center gap-2 text-emerald-300 text-xs font-medium mb-1.5">
-                    <Receipt className="w-4 h-4" /> Smart Billing
-                  </div>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Catalog + Custom Bills with Offer Price &amp; % Discount sync.
-                  </p>
+              <div className="rounded-2xl bg-white/5 border border-white/10 p-4 backdrop-blur-sm">
+                <div className="flex items-center gap-2 text-sky-300 text-xs font-medium mb-1.5">
+                  <ImagePlus className="w-4 h-4" /> Instant Import
                 </div>
-                <div className="rounded-2xl bg-white/5 border border-white/10 p-4 backdrop-blur-sm">
-                  <div className="flex items-center gap-2 text-sky-300 text-xs font-medium mb-1.5">
-                    <ImagePlus className="w-4 h-4" /> Instant Import
-                  </div>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Extract inventory from supplier bills, Excel sheets, or menus.
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-white/5 border border-white/10 p-4 backdrop-blur-sm">
-                  <div className="flex items-center gap-2 text-amber-300 text-xs font-medium mb-1.5">
-                    <Printer className="w-4 h-4" /> Compliance Ready
-                  </div>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    80mm receipts with GSTIN, FSSAI, tax rates, and day-close logs.
-                  </p>
-                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Extract inventory from supplier bills, Excel sheets, or menus.
+                </p>
               </div>
-
-              <div className="hidden sm:flex items-center gap-6 pt-1 text-xs text-slate-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Isolated per-shop tenant
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Works on desktop &amp; mobile
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Zero setup hardware lock-in
-                </span>
+              <div className="rounded-2xl bg-white/5 border border-white/10 p-4 backdrop-blur-sm">
+                <div className="flex items-center gap-2 text-amber-300 text-xs font-medium mb-1.5">
+                  <Printer className="w-4 h-4" /> Compliance Ready
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  80mm receipts with GSTIN, FSSAI, tax rates, and day-close logs.
+                </p>
               </div>
             </div>
 
-            {/* Right Auth Card */}
-            <div id={formId} className="w-full max-w-md mx-auto lg:max-w-none">
-              <div className="bg-white text-slate-900 rounded-2xl border border-slate-200/80 shadow-2xl shadow-black/30 overflow-hidden">
-                {/* Mode Tabs */}
-                <div className="grid grid-cols-2 p-1.5 bg-slate-100 border-b border-slate-200">
-                  <button
-                    type="button"
-                    onClick={() => switchMode('signin')}
-                    className={`py-2.5 rounded-xl text-xs font-semibold transition-all ${mode === 'signin'
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-900'
-                      }`}
-                  >
-                    Sign In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => switchMode('signup')}
-                    className={`py-2.5 rounded-xl text-xs font-semibold transition-all inline-flex items-center justify-center gap-1.5 ${mode === 'signup'
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-900'
-                      }`}
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                    Create Shop Account
-                  </button>
+            <div className="hidden sm:flex items-center gap-6 pt-1 text-xs text-slate-400">
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Isolated per-shop tenant
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Works on desktop &amp; mobile
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Zero setup hardware lock-in
+              </span>
+            </div>
+          </div>
+
+          {/* Right Auth Card */}
+          <div id={formId} className="w-full max-w-md mx-auto lg:max-w-none">
+            <div className="bg-white text-slate-900 rounded-2xl border border-slate-200/80 shadow-2xl shadow-black/30 overflow-hidden">
+              {/* Mode Tabs */}
+              <div className="grid grid-cols-2 p-1.5 bg-slate-100 border-b border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => switchMode('signin')}
+                  className={`py-2.5 rounded-xl text-xs font-semibold transition-all ${mode === 'signin'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchMode('signup')}
+                  className={`py-2.5 rounded-xl text-xs font-semibold transition-all inline-flex items-center justify-center gap-1.5 ${mode === 'signup'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                  Create Shop Account
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-semibold text-slate-900">
+                      {mode === 'signup'
+                        ? signupStep === 1
+                          ? 'Set up your storefront'
+                          : 'Secure your account'
+                        : 'Welcome back'}
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {mode === 'signup'
+                        ? signupStep === 1
+                          ? 'Step 1 of 2 — Business category & contact info'
+                          : 'Step 2 of 2 — Create password & review DPDP consent'
+                        : 'Sign in to access your counter, stock, and reports'}
+                    </p>
+                  </div>
+                  {mode === 'signup' && (
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold shrink-0">
+                      Free setup
+                    </span>
+                  )}
                 </div>
 
-                <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h2 className="text-lg font-semibold text-slate-900">
-                        {mode === 'signup'
-                          ? signupStep === 1
-                            ? 'Set up your storefront'
-                            : 'Secure your account'
-                          : 'Welcome back'}
-                      </h2>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {mode === 'signup'
-                          ? signupStep === 1
-                            ? 'Step 1 of 2 — Business category & contact info'
-                            : 'Step 2 of 2 — Create password & review DPDP consent'
-                          : 'Sign in to access your counter, stock, and reports'}
-                      </p>
-                    </div>
-                    {mode === 'signup' && (
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold shrink-0">
-                        Free setup
+                {mode === 'signup' && (
+                  <nav aria-label="Registration steps" className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      aria-current={signupStep === 1 ? 'step' : undefined}
+                      onClick={() => {
+                        setSignupStep(1);
+                        setError(null);
+                      }}
+                      className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-left transition-colors ${signupStep === 1
+                          ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300'
+                        }`}
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${signupStep === 1
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-emerald-100 text-emerald-700'
+                          }`}
+                      >
+                        {signupStep === 2 ? '✓' : '1'}
                       </span>
-                    )}
-                  </div>
+                      <span className="text-[11px] font-semibold truncate">Shop Details</span>
+                    </button>
 
-                  {mode === 'signup' && (
-                    <nav aria-label="Registration steps" className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        aria-current={signupStep === 1 ? 'step' : undefined}
-                        onClick={() => {
-                          setSignupStep(1);
-                          setError(null);
-                        }}
-                        className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-left transition-colors ${
-                          signupStep === 1
-                            ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950'
-                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300'
+                    <button
+                      type="button"
+                      aria-current={signupStep === 2 ? 'step' : undefined}
+                      onClick={() => {
+                        if (signupStep === 1) handleNextStep();
+                      }}
+                      className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-left transition-colors ${signupStep === 2
+                          ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950'
+                          : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'
                         }`}
-                      >
-                        <span
-                          className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
-                            signupStep === 1
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-emerald-100 text-emerald-700'
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${signupStep === 2
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-200 text-slate-600'
                           }`}
-                        >
-                          {signupStep === 2 ? '✓' : '1'}
-                        </span>
-                        <span className="text-[11px] font-semibold truncate">Shop Details</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        aria-current={signupStep === 2 ? 'step' : undefined}
-                        onClick={() => {
-                          if (signupStep === 1) handleNextStep();
-                        }}
-                        className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-left transition-colors ${
-                          signupStep === 2
-                            ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950'
-                            : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'
-                        }`}
                       >
-                        <span
-                          className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
-                            signupStep === 2
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-slate-200 text-slate-600'
-                          }`}
-                        >
-                          2
-                        </span>
-                        <span className="text-[11px] font-semibold truncate">Password &amp; Consent</span>
-                      </button>
-                    </nav>
-                  )}
+                        2
+                      </span>
+                      <span className="text-[11px] font-semibold truncate">Password &amp; Consent</span>
+                    </button>
+                  </nav>
+                )}
 
-                  {mode === 'signup' && signupStep === 1 && (
-                    <>
-                      <div>
-                        <span className="block text-xs font-medium text-slate-600 mb-1.5">
-                          Choose your business type
-                        </span>
-                        <div className="grid grid-cols-2 gap-2">
-                          {SHOP_TYPE_LIST.map((t) => {
-                            const meta = SHOP_TYPE_META[t.id];
-                            const active = shopType === t.id;
-                            return (
-                              <button
-                                key={t.id}
-                                type="button"
-                                onClick={() => setShopType(t.id)}
-                                className={`p-2.5 rounded-xl border text-left transition-all flex items-start gap-2.5 ${
-                                  active
-                                    ? 'border-emerald-600 bg-slate-900 text-white shadow-sm'
-                                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50/60'
+                {mode === 'signup' && signupStep === 1 && (
+                  <>
+                    <div>
+                      <span className="block text-xs font-medium text-slate-600 mb-1.5">
+                        Choose your business type
+                      </span>
+                      <div className="grid grid-cols-2 gap-2">
+                        {SHOP_TYPE_LIST.map((t) => {
+                          const meta = SHOP_TYPE_META[t.id];
+                          const active = shopType === t.id;
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() => setShopType(t.id)}
+                              className={`p-2.5 rounded-xl border text-left transition-all flex items-start gap-2.5 ${active
+                                  ? 'border-emerald-600 bg-slate-900 text-white shadow-sm'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50/60'
                                 }`}
-                              >
-                                <span
-                                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                                    active
-                                      ? 'bg-emerald-500 text-slate-950'
-                                      : 'bg-slate-100 text-slate-600'
+                            >
+                              <span
+                                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${active
+                                    ? 'bg-emerald-500 text-slate-950'
+                                    : 'bg-slate-100 text-slate-600'
                                   }`}
-                                >
-                                  {meta.icon}
+                              >
+                                {meta.icon}
+                              </span>
+                              <span className="min-w-0">
+                                <span className="block text-xs font-semibold leading-tight truncate">
+                                  {t.label}
                                 </span>
-                                <span className="min-w-0">
-                                  <span className="block text-xs font-semibold leading-tight truncate">
-                                    {t.label}
-                                  </span>
-                                  <span
-                                    className={`block text-[10px] mt-0.5 truncate ${
-                                      active ? 'text-emerald-300' : 'text-slate-400'
+                                <span
+                                  className={`block text-[10px] mt-0.5 truncate ${active ? 'text-emerald-300' : 'text-slate-400'
                                     }`}
-                                  >
-                                    {meta.hint}
-                                  </span>
+                                >
+                                  {meta.hint}
                                 </span>
-                              </button>
-                            );
-                          })}
-                        </div>
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
+                    </div>
 
+                    <div>
+                      <label
+                        htmlFor="shop-name"
+                        className="block text-xs font-medium text-slate-600 mb-1"
+                      >
+                        {preset.nameLabel}
+                      </label>
+                      <div className="relative">
+                        <Store className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="shop-name"
+                          name="organization"
+                          type="text"
+                          autoComplete="organization"
+                          enterKeyHint="next"
+                          required
+                          value={restaurantName}
+                          onChange={(e) => {
+                            setRestaurantName(e.target.value);
+                            if (error) setError(null);
+                          }}
+                          placeholder={preset.namePlaceholder}
+                          className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label
-                          htmlFor="shop-name"
+                          htmlFor="auth-email"
                           className="block text-xs font-medium text-slate-600 mb-1"
                         >
-                          {preset.nameLabel}
+                          Email ID
                         </label>
                         <div className="relative">
-                          <Store className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
-                            id="shop-name"
-                            name="organization"
-                            type="text"
-                            autoComplete="organization"
+                            id="auth-email"
+                            name="email"
+                            type="email"
+                            autoComplete="username"
+                            spellCheck={false}
                             enterKeyHint="next"
                             required
-                            value={restaurantName}
+                            value={email}
                             onChange={(e) => {
-                              setRestaurantName(e.target.value);
+                              setEmail(e.target.value);
                               if (error) setError(null);
                             }}
-                            placeholder={preset.namePlaceholder}
+                            placeholder="you@company.com"
                             className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                           />
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label
-                            htmlFor="auth-email"
-                            className="block text-xs font-medium text-slate-600 mb-1"
-                          >
-                            Email ID
-                          </label>
-                          <div className="relative">
-                            <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <input
-                              id="auth-email"
-                              name="email"
-                              type="email"
-                              autoComplete="username"
-                              spellCheck={false}
-                              enterKeyHint="next"
-                              required
-                              value={email}
-                              onChange={(e) => {
-                                setEmail(e.target.value);
-                                if (error) setError(null);
-                              }}
-                              placeholder="you@company.com"
-                              className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="auth-phone"
-                            className="block text-xs font-medium text-slate-600 mb-1"
-                          >
-                            Mobile number
-                          </label>
-                          <div className="relative">
-                            <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <input
-                              id="auth-phone"
-                              name="tel"
-                              type="tel"
-                              inputMode="tel"
-                              autoComplete="tel"
-                              enterKeyHint="next"
-                              required
-                              value={phone}
-                              onChange={(e) => {
-                                setPhone(e.target.value);
-                                if (error) setError(null);
-                              }}
-                              placeholder="+91 98765 43210"
-                              className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                            />
-                          </div>
-                        </div>
-                      </div>
-
                       <div>
                         <label
-                          htmlFor="auth-address"
+                          htmlFor="auth-phone"
                           className="block text-xs font-medium text-slate-600 mb-1"
                         >
-                          Shop Address
+                          Mobile number
                         </label>
                         <div className="relative">
-                          <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-                          <textarea
-                            id="auth-address"
-                            name="street-address"
-                            rows={2}
-                            autoComplete="street-address"
+                          <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            id="auth-phone"
+                            name="tel"
+                            type="tel"
+                            inputMode="tel"
+                            autoComplete="tel"
                             enterKeyHint="next"
                             required
-                            value={address}
+                            value={phone}
                             onChange={(e) => {
-                              setAddress(e.target.value);
+                              setPhone(e.target.value);
                               if (error) setError(null);
                             }}
-                            placeholder="Shop no., street, city, state"
-                            className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                            placeholder="+91 98765 43210"
+                            className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                           />
                         </div>
                       </div>
-                    </>
-                  )}
+                    </div>
 
-                  {mode === 'signin' && (
                     <div>
                       <label
-                        htmlFor="auth-email"
+                        htmlFor="auth-address"
                         className="block text-xs font-medium text-slate-600 mb-1"
                       >
-                        Email ID
+                        Shop Address
                       </label>
                       <div className="relative">
-                        <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          id="auth-email"
-                          name="email"
-                          type="email"
-                          autoComplete="username"
-                          spellCheck={false}
+                        <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+                        <textarea
+                          id="auth-address"
+                          name="street-address"
+                          rows={2}
+                          autoComplete="street-address"
                           enterKeyHint="next"
                           required
-                          value={email}
+                          value={address}
                           onChange={(e) => {
-                            setEmail(e.target.value);
+                            setAddress(e.target.value);
                             if (error) setError(null);
                           }}
-                          placeholder="you@company.com"
-                          className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                          placeholder="Shop no., street, city, state"
+                          className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                         />
                       </div>
                     </div>
-                  )}
+                  </>
+                )}
 
-                  {(mode === 'signin' || signupStep === 2) && (
-                    <>
-                      {mode === 'signup' && (
-                        <div className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                          <div className="min-w-0">
-                            <p className="font-semibold text-slate-900 truncate">
-                              {restaurantName.trim()}{' '}
-                              <span className="font-normal text-slate-500">· {preset.label}</span>
-                            </p>
-                            <p className="text-[11px] text-slate-500 truncate">
-                              {email.trim()} · {phone.trim()}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSignupStep(1);
-                              setError(null);
-                            }}
-                            className="inline-flex items-center gap-1 text-emerald-700 font-semibold hover:text-emerald-800 shrink-0"
-                          >
-                            <ArrowLeft className="w-3 h-3" /> Edit
-                          </button>
-                        </div>
-                      )}
+                {mode === 'signin' && (
+                  <div>
+                    <label
+                      htmlFor="auth-email"
+                      className="block text-xs font-medium text-slate-600 mb-1"
+                    >
+                      Email ID
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="auth-email"
+                        name="email"
+                        type="email"
+                        autoComplete="username"
+                        spellCheck={false}
+                        enterKeyHint="next"
+                        required
+                        value={email}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          if (error) setError(null);
+                        }}
+                        placeholder="you@company.com"
+                        className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                      />
+                    </div>
+                  </div>
+                )}
 
-                      <div>
-                        <label
-                          htmlFor="auth-password"
-                          className="block text-xs font-medium text-slate-600 mb-1"
-                        >
-                          Password
-                        </label>
-                        <div className="relative">
-                          <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            id="auth-password"
-                            name="password"
-                            type={showPassword ? 'text' : 'password'}
-                            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                            enterKeyHint={mode === 'signup' ? 'next' : 'done'}
-                            required
-                            minLength={6}
-                            value={password}
-                            onChange={(e) => {
-                              setPassword(e.target.value);
-                              if (error) setError(null);
-                            }}
-                            placeholder="At least 6 characters"
-                            className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword((v) => !v)}
-                            aria-label={showPassword ? 'Hide password' : 'Show password'}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
-                          >
-                            {showPassword ? (
-                              <EyeOff className="w-4 h-4" />
-                            ) : (
-                              <Eye className="w-4 h-4" />
-                            )}
-                          </button>
-                        </div>
-                        {mode === 'signup' && password.length > 0 && (
-                          <div className="mt-1.5 flex items-center gap-2">
-                            <div className="flex-1 grid grid-cols-3 gap-1 h-1">
-                              {[1, 2, 3].map((lvl) => (
-                                <span
-                                  key={lvl}
-                                  className={`rounded-full transition-colors ${
-                                    passwordScore >= lvl
-                                      ? passwordScore === 3
-                                        ? 'bg-emerald-500'
-                                        : passwordScore === 2
-                                          ? 'bg-amber-400'
-                                          : 'bg-red-400'
-                                      : 'bg-slate-200'
-                                  }`}
-                                />
-                              ))}
-                            </div>
-                            <span className="text-[10px] font-medium text-slate-500">
-                              {passwordScore === 3
-                                ? 'Strong'
-                                : passwordScore === 2
-                                  ? 'Fair'
-                                  : 'Too short / basic'}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </>
-                  )}
-
-                  {mode === 'signup' && signupStep === 2 && (
-                    <>
-                      <div>
-                        <label
-                          htmlFor="auth-confirm-password"
-                          className="block text-xs font-medium text-slate-600 mb-1"
-                        >
-                          Re-enter password
-                        </label>
-                        <div className="relative">
-                          <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            id="auth-confirm-password"
-                            name="confirm-password"
-                            type={showConfirmPassword ? 'text' : 'password'}
-                            autoComplete="new-password"
-                            enterKeyHint="done"
-                            required
-                            minLength={6}
-                            value={confirmPassword}
-                            onChange={(e) => {
-                              setConfirmPassword(e.target.value);
-                              if (error) setError(null);
-                            }}
-                            placeholder="Re-enter your password"
-                            className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowConfirmPassword((v) => !v)}
-                            aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
-                          >
-                            {showConfirmPassword ? (
-                              <EyeOff className="w-4 h-4" />
-                            ) : (
-                              <Eye className="w-4 h-4" />
-                            )}
-                          </button>
-                        </div>
-                        {confirmPassword.length > 0 && (
-                          <p
-                            className={`text-[11px] mt-1 font-medium ${
-                              password === confirmPassword ? 'text-emerald-600' : 'text-red-500'
-                            }`}
-                          >
-                            {password === confirmPassword
-                              ? '✓ Passwords match'
-                              : 'Passwords do not match yet'}
+                {(mode === 'signin' || signupStep === 2) && (
+                  <>
+                    {mode === 'signup' && (
+                      <div className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900 truncate">
+                            {restaurantName.trim()}{' '}
+                            <span className="font-normal text-slate-500">· {preset.label}</span>
                           </p>
-                        )}
-                      </div>
-
-                      <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
-                        <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-700">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Lock className="w-3 h-3 text-emerald-600" />
-                            DPDP Act &amp; Rules 2025 Notice
-                          </span>
-                          <span className="text-slate-400">v{PRIVACY_VERSION}</span>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {email.trim()} · {phone.trim()}
+                          </p>
                         </div>
-                        <p className="text-[11px] text-slate-500 leading-relaxed">
-                          We collect your shop profile strictly for POS tenant setup, invoicing, and
-                          verification—never sold or repurposed. Withdrawable anytime in Settings.
-                        </p>
-                        <div className="flex items-start gap-2.5 pt-1">
-                          <input
-                            id="auth-accept-terms"
-                            name="accept_terms"
-                            type="checkbox"
-                            checked={acceptedTerms}
-                            onChange={(e) => {
-                              setAcceptedTerms(e.target.checked);
-                              if (error) setError(null);
-                            }}
-                            className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-emerald-600 shrink-0 cursor-pointer"
-                          />
-                          <label
-                            htmlFor="auth-accept-terms"
-                            className="text-xs text-slate-600 leading-relaxed cursor-pointer"
-                          >
-                            I confirm I am 18+ and consent to the{' '}
-                            <button
-                              type="button"
-                              onClick={() => openLegal('privacy')}
-                              className="font-semibold text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
-                            >
-                              Privacy Policy &amp; DPDP Notice
-                            </button>{' '}
-                            and agree to the{' '}
-                            <button
-                              type="button"
-                              onClick={() => openLegal('terms')}
-                              className="font-semibold text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
-                            >
-                              Terms &amp; Conditions
-                            </button>
-                            .
-                          </label>
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                  {error && (
-                    <div
-                      role="alert"
-                      className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs"
-                    >
-                      {error}
-                    </div>
-                  )}
-
-                  {notice && (
-                    <div
-                      role="status"
-                      className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs"
-                    >
-                      {notice}
-                    </div>
-                  )}
-
-                  {mode === 'signup' && signupStep === 1 ? (
-                    <button
-                      type="button"
-                      onClick={handleNextStep}
-                      className="w-full py-2.5 rounded-xl bg-gradient-to-r from-slate-900 to-emerald-950 text-white text-sm font-semibold hover:from-slate-800 hover:to-emerald-900 transition-all inline-flex items-center justify-center gap-2 shadow-sm"
-                    >
-                      <span>Continue to Security</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                  ) : (
-                    <div className={mode === 'signup' ? 'flex gap-2.5' : ''}>
-                      {mode === 'signup' && (
                         <button
                           type="button"
                           onClick={() => {
                             setSignupStep(1);
                             setError(null);
                           }}
-                          className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5"
+                          className="inline-flex items-center gap-1 text-emerald-700 font-semibold hover:text-emerald-800 shrink-0"
                         >
-                          <ArrowLeft className="w-4 h-4" /> Back
+                          <ArrowLeft className="w-3 h-3" /> Edit
                         </button>
-                      )}
-                      <button
-                        type="submit"
-                        disabled={busy}
-                        className="flex-1 w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 text-white text-sm font-semibold hover:from-emerald-700 hover:to-emerald-800 disabled:opacity-50 transition-all inline-flex items-center justify-center gap-2 shadow-sm"
-                      >
-                        <span>
-                          {busy
-                            ? 'Please wait...'
-                            : mode === 'signup'
-                              ? 'Launch My Shop Account'
-                              : 'Sign In'}
-                        </span>
-                        {!busy && <ArrowRight className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  )}
-
-                  <p className="text-center text-[11px] text-slate-500 pt-1">
-                    {mode === 'signin' ? (
-                      <>
-                        New to Business Buddy?{' '}
-                        <button
-                          type="button"
-                          onClick={() => switchMode('signup')}
-                          className="font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
-                        >
-                          Create a shop account
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        Already registered?{' '}
-                        <button
-                          type="button"
-                          onClick={() => switchMode('signin')}
-                          className="font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
-                        >
-                          Sign in instead
-                        </button>
-                      </>
+                      </div>
                     )}
-                  </p>
-                </form>
-              </div>
+
+                    <div>
+                      <label
+                        htmlFor="auth-password"
+                        className="block text-xs font-medium text-slate-600 mb-1"
+                      >
+                        Password
+                      </label>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="auth-password"
+                          name="password"
+                          type={showPassword ? 'text' : 'password'}
+                          autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                          enterKeyHint={mode === 'signup' ? 'next' : 'done'}
+                          required
+                          minLength={6}
+                          value={password}
+                          onChange={(e) => {
+                            setPassword(e.target.value);
+                            if (error) setError(null);
+                          }}
+                          placeholder="At least 6 characters"
+                          className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((v) => !v)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                        >
+                          {showPassword ? (
+                            <EyeOff className="w-4 h-4" />
+                          ) : (
+                            <Eye className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                      {mode === 'signup' && password.length > 0 && (
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <div className="flex-1 grid grid-cols-3 gap-1 h-1">
+                            {[1, 2, 3].map((lvl) => (
+                              <span
+                                key={lvl}
+                                className={`rounded-full transition-colors ${passwordScore >= lvl
+                                    ? passwordScore === 3
+                                      ? 'bg-emerald-500'
+                                      : passwordScore === 2
+                                        ? 'bg-amber-400'
+                                        : 'bg-red-400'
+                                    : 'bg-slate-200'
+                                  }`}
+                              />
+                            ))}
+                          </div>
+                          <span className="text-[10px] font-medium text-slate-500">
+                            {passwordScore === 3
+                              ? 'Strong'
+                              : passwordScore === 2
+                                ? 'Fair'
+                                : 'Too short / basic'}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {mode === 'signup' && signupStep === 2 && (
+                  <>
+                    <div>
+                      <label
+                        htmlFor="auth-confirm-password"
+                        className="block text-xs font-medium text-slate-600 mb-1"
+                      >
+                        Re-enter password
+                      </label>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="auth-confirm-password"
+                          name="confirm-password"
+                          type={showConfirmPassword ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          enterKeyHint="done"
+                          required
+                          minLength={6}
+                          value={confirmPassword}
+                          onChange={(e) => {
+                            setConfirmPassword(e.target.value);
+                            if (error) setError(null);
+                          }}
+                          placeholder="Re-enter your password"
+                          className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword((v) => !v)}
+                          aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                        >
+                          {showConfirmPassword ? (
+                            <EyeOff className="w-4 h-4" />
+                          ) : (
+                            <Eye className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                      {confirmPassword.length > 0 && (
+                        <p
+                          className={`text-[11px] mt-1 font-medium ${password === confirmPassword ? 'text-emerald-600' : 'text-red-500'
+                            }`}
+                        >
+                          {password === confirmPassword
+                            ? '✓ Passwords match'
+                            : 'Passwords do not match yet'}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-700">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Lock className="w-3 h-3 text-emerald-600" />
+                          DPDP Act &amp; Rules 2025 Notice
+                        </span>
+                        <span className="text-slate-400">v{PRIVACY_VERSION}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        We collect your shop profile strictly for POS tenant setup, invoicing, and
+                        verification—never sold or repurposed. Withdrawable anytime in Settings.
+                      </p>
+                      <div className="flex items-start gap-2.5 pt-1">
+                        <input
+                          id="auth-accept-terms"
+                          name="accept_terms"
+                          type="checkbox"
+                          checked={acceptedTerms}
+                          onChange={(e) => {
+                            setAcceptedTerms(e.target.checked);
+                            if (error) setError(null);
+                          }}
+                          className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-emerald-600 shrink-0 cursor-pointer"
+                        />
+                        <label
+                          htmlFor="auth-accept-terms"
+                          className="text-xs text-slate-600 leading-relaxed cursor-pointer"
+                        >
+                          I confirm I am 18+ and consent to the{' '}
+                          <button
+                            type="button"
+                            onClick={() => openLegal('privacy')}
+                            className="font-semibold text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
+                          >
+                            Privacy Policy &amp; DPDP Notice
+                          </button>{' '}
+                          and agree to the{' '}
+                          <button
+                            type="button"
+                            onClick={() => openLegal('terms')}
+                            className="font-semibold text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
+                          >
+                            Terms &amp; Conditions
+                          </button>
+                          .
+                        </label>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs"
+                  >
+                    {error}
+                  </div>
+                )}
+
+                {notice && (
+                  <div
+                    role="status"
+                    className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs"
+                  >
+                    {notice}
+                  </div>
+                )}
+
+                {mode === 'signup' && signupStep === 1 ? (
+                  <button
+                    type="button"
+                    onClick={handleNextStep}
+                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-slate-900 to-emerald-950 text-white text-sm font-semibold hover:from-slate-800 hover:to-emerald-900 transition-all inline-flex items-center justify-center gap-2 shadow-sm"
+                  >
+                    <span>Continue to Security</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <div className={mode === 'signup' ? 'flex gap-2.5' : ''}>
+                    {mode === 'signup' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSignupStep(1);
+                          setError(null);
+                        }}
+                        className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5"
+                      >
+                        <ArrowLeft className="w-4 h-4" /> Back
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="flex-1 w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 text-white text-sm font-semibold hover:from-emerald-700 hover:to-emerald-800 disabled:opacity-50 transition-all inline-flex items-center justify-center gap-2 shadow-sm"
+                    >
+                      <span>
+                        {busy
+                          ? 'Please wait...'
+                          : mode === 'signup'
+                            ? 'Launch My Shop Account'
+                            : 'Sign In'}
+                      </span>
+                      {!busy && <ArrowRight className="w-4 h-4" />}
+                    </button>
+                  </div>
+                )}
+
+                <p className="text-center text-[11px] text-slate-500 pt-1">
+                  {mode === 'signin' ? (
+                    <>
+                      New to Business Buddy?{' '}
+                      <button
+                        type="button"
+                        onClick={() => switchMode('signup')}
+                        className="font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
+                      >
+                        Create a shop account
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      Already registered?{' '}
+                      <button
+                        type="button"
+                        onClick={() => switchMode('signin')}
+                        className="font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
+                      >
+                        Sign in instead
+                      </button>
+                    </>
+                  )}
+                </p>
+              </form>
             </div>
           </div>
-        </section>
       </div>
+    </section>
+      </div >
 
-      {/* Capabilities Section */}
-      <section id="capabilities" className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-12 sm:py-16">
+    {/* Capabilities Section */ }
+    < section id = "capabilities" className = "max-w-7xl mx-auto w-full px-4 sm:px-6 py-12 sm:py-16" >
         <div className="max-w-2xl mb-8">
           <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
             Built for Global Commerce
@@ -1021,53 +1017,53 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
             </div>
           ))}
         </div>
-      </section>
+      </section >
 
-      {/* Industries Section */}
-      <section
-        id="industries"
-        className="bg-white border-y border-slate-200 py-12 sm:py-16"
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
-                Tailored Workflows
-              </p>
-              <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900 mt-1">
-                Adapts to your business category
-              </h2>
-            </div>
-            <p className="text-xs text-slate-500 max-w-md">
-              Select your business type on signup to unlock custom units, size matrices, and
-              category presets automatically.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {VERTICALS.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                onClick={() => selectVertical(v.id)}
-                className="text-left rounded-2xl border border-slate-200 bg-slate-50/70 p-5 hover:bg-white hover:border-slate-900 hover:shadow-md transition-all group"
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center group-hover:bg-slate-900 group-hover:text-white group-hover:border-slate-900 transition-colors">
-                    {v.icon}
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-slate-900 transition-colors" />
-                </div>
-                <h3 className="font-semibold text-slate-900 text-sm">{v.title}</h3>
-                <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">{v.points}</p>
-              </button>
-            ))}
-          </div>
+    {/* Industries Section */ }
+    < section
+  id = "industries"
+  className = "bg-white border-y border-slate-200 py-12 sm:py-16"
+    >
+    <div className="max-w-7xl mx-auto px-4 sm:px-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
+            Tailored Workflows
+          </p>
+          <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900 mt-1">
+            Adapts to your business category
+          </h2>
         </div>
-      </section>
+        <p className="text-xs text-slate-500 max-w-md">
+          Select your business type on signup to unlock custom units, size matrices, and
+          category presets automatically.
+        </p>
+      </div>
 
-      {/* FAQ Section (matches JSON-LD FAQPage schema for rich search snippets) */}
-      <section id="faq" className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-12 sm:py-16">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {VERTICALS.map((v) => (
+          <button
+            key={v.id}
+            type="button"
+            onClick={() => selectVertical(v.id)}
+            className="text-left rounded-2xl border border-slate-200 bg-slate-50/70 p-5 hover:bg-white hover:border-slate-900 hover:shadow-md transition-all group"
+          >
+            <div className="flex items-center justify-between mb-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center group-hover:bg-slate-900 group-hover:text-white group-hover:border-slate-900 transition-colors">
+                {v.icon}
+              </div>
+              <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-slate-900 transition-colors" />
+            </div>
+            <h3 className="font-semibold text-slate-900 text-sm">{v.title}</h3>
+            <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">{v.points}</p>
+          </button>
+        ))}
+      </div>
+    </div>
+      </section >
+
+    {/* FAQ Section (matches JSON-LD FAQPage schema for rich search snippets) */ }
+    < section id = "faq" className = "max-w-7xl mx-auto w-full px-4 sm:px-6 py-12 sm:py-16" >
         <div className="max-w-2xl mb-8">
           <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
             Frequently Asked Questions
@@ -1080,12 +1076,12 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <article className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
             <h3 className="font-semibold text-slate-900 text-sm">
-              Can Business Buddy print both 80mm POS receipts and A4 GST bills?
+              Can Business Buddy print POS receipts, KOT, and GST bills?
             </h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Yes. Every sale supports 80mm POS thermal receipts and formatted A4 retail bills,
-              and the Sales page generates CA-audit-ready GST Tax Invoices with CGST+SGST or IGST,
-              HSN/SAC codes, buyer GSTIN, and amount in words.
+              Yes. Billing supports instant same-tab 80mm POS thermal receipts and optional KOT
+              tickets enabled in Settings, while Sales generates A4 bills and CA-audit GST Tax
+              Invoices with CGST+SGST or IGST, HSN/SAC codes, buyer GSTIN, and amount in words.
             </p>
           </article>
 
@@ -1121,55 +1117,64 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
             </p>
           </article>
         </div>
-      </section>
+      </section >
 
-      {/* Footer */}
-      <footer className="mt-auto bg-slate-950 text-slate-400">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2 text-slate-300">
-            <Store className="w-4 h-4 text-emerald-400" />
-            <span className="font-medium">Business Buddy</span>
-            <span className="text-slate-600">&middot;</span>
-            <span>&copy; 2026 BB.com &mdash; All rights reserved by BB.com since 2026.</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <button
-              type="button"
-              onClick={() => openLegal('privacy')}
-              className="inline-flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors"
-            >
-              <Lock className="w-3.5 h-3.5" /> Privacy Policy (DPDP)
-            </button>
-            <button
-              type="button"
-              onClick={() => openLegal('terms')}
-              className="inline-flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors"
-            >
-              <FileText className="w-3.5 h-3.5" /> Terms &amp; Conditions
-            </button>
-            {onOpenAdmin && (
-              <button
-                type="button"
-                onClick={onOpenAdmin}
-                className="inline-flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" /> BB Admin Portal
-              </button>
-            )}
-          </div>
+    {/* Footer */ }
+    < footer className = "mt-auto bg-slate-950 text-slate-400" >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2 text-slate-300">
+          <Store className="w-4 h-4 text-emerald-400" />
+          <span className="font-medium">Business Buddy</span>
+          <span className="text-slate-600">&middot;</span>
+          <span>&copy; 2026 BB.com &mdash; All rights reserved by BB.com since 2026.</span>
         </div>
-      </footer>
+        <div className="flex flex-wrap items-center gap-4">
+          <a href="/pos-software" className="text-slate-400 hover:text-white transition-colors">
+            POS Software
+          </a>
+          <a href="/billing-software" className="text-slate-400 hover:text-white transition-colors">
+            Billing Software
+          </a>
+          <a href="/inventory-management" className="text-slate-400 hover:text-white transition-colors">
+            Inventory
+          </a>
+          <button
+            type="button"
+            onClick={() => openLegal('privacy')}
+            className="inline-flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors"
+          >
+            <Lock className="w-3.5 h-3.5" /> Privacy Policy (DPDP)
+          </button>
+          <button
+            type="button"
+            onClick={() => openLegal('terms')}
+            className="inline-flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors"
+          >
+            <FileText className="w-3.5 h-3.5" /> Terms &amp; Conditions
+          </button>
+          {onOpenAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="inline-flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" /> BB Admin Portal
+            </button>
+          )}
+        </div>
+      </div>
+      </footer >
 
-      <LegalDialog
-        open={legalDialog.open}
-        initialTab={legalDialog.tab}
-        showAcceptButton={mode === 'signup'}
-        onClose={() => setLegalDialog((prev) => ({ ...prev, open: false }))}
-        onAcceptAll={() => {
-          setAcceptedTerms(true);
-          if (error) setError(null);
-        }}
-      />
-    </div>
+    <LegalDialog
+      open={legalDialog.open}
+      initialTab={legalDialog.tab}
+      showAcceptButton={mode === 'signup'}
+      onClose={() => setLegalDialog((prev) => ({ ...prev, open: false }))}
+      onAcceptAll={() => {
+        setAcceptedTerms(true);
+        if (error) setError(null);
+      }}
+    />
+    </div >
   );
 }

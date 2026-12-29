@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Inventory Management &amp; Handwritten Bill / Excel Import — Business Buddy</title>
+    <meta
+      name="description"
+      content="Cloud inventory management software for retail shops. Upload handwritten supplier bills (Hindi &amp; English), printed invoices, menu photos, or Excel sheets to add stock with profit-margin pricing."
+    />
+    <meta
+      name="keywords"
+      content="inventory management software, stock management app, handwritten bill OCR inventory, excel inventory import, garment size inventory, grocery stock software, Business Buddy"
+    />
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
+    <link rel="canonical" href="https://bb-pos-six.vercel.app/inventory-management" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Inventory Management &amp; Bill Photo Stock Import — Business Buddy" />
+    <meta
+      property="og:description"
+      content="Import stock from handwritten wholesale bills, menu images, or Excel files with cost-to-margin selling price calculation and low-stock alerts."
+    />
+    <meta property="og:url" content="https://bb-pos-six.vercel.app/inventory-management" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://bb-pos-six.vercel.app/" },
+              { "@type": "ListItem", "position": 2, "name": "Inventory Management", "item": "https://bb-pos-six.vercel.app/inventory-management" }
+            ]
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Business Buddy Inventory Software",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web, Windows, macOS, Android, iOS",
+            "url": "https://bb-pos-six.vercel.app/inventory-management",
+            "description": "Cloud inventory software supporting handwritten bill OCR, Excel spreadsheet import, category/size matrices, and real-time stock deductions."
+          }
+        ]
+      }
+    </script>
+    <style>
+      body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8fafc; color: #0f172a; line-height: 1.6; }
+      header { background: linear-gradient(135deg, #020617 0%, #0f172a 55%, #064e3b 100%); color: #fff; padding: 20px 24px 56px; }
+      .wrap { max-width: 1040px; margin: 0 auto; }
+      nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 32px; border-bottom: 1px solid rgba(255,255,255,0.12); }
+      .brand { color: #fff; text-decoration: none; font-weight: 700; font-size: 17px; }
+      .nav-links { display: flex; flex-wrap: wrap; gap: 18px; font-size: 13px; }
+      .nav-links a { color: #cbd5e1; text-decoration: none; }
+      .nav-links a:hover { color: #fff; }
+      h1 { font-size: clamp(28px, 4vw, 44px); line-height: 1.15; margin: 28px 0 14px; }
+      .lead { color: #cbd5e1; font-size: 17px; max-width: 680px; margin-bottom: 24px; }
+      .cta { display: inline-block; background: #10b981; color: #022c22; font-weight: 700; font-size: 14px; text-decoration: none; padding: 12px 22px; border-radius: 12px; }
+      main { padding: 40px 24px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; margin-top: 20px; }
+      .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 20px; }
+      .card h2 { font-size: 16px; margin: 0 0 8px; }
+      .card p { font-size: 13.5px; color: #475569; margin: 0; }
+      footer { background: #020617; color: #94a3b8; padding: 24px; font-size: 12px; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <nav aria-label="Breadcrumb navigation">
+          <a href="/" class="brand">Business Buddy POS (BB.com)</a>
+          <div class="nav-links">
+            <a href="/">Home</a>
+            <a href="/pos-software">POS Software</a>
+            <a href="/billing-software">Billing Software</a>
+            <a href="/inventory-management">Inventory Management</a>
+            <a href="/?mode=signup">Create Account</a>
+          </div>
+        </nav>
+        <h1>Inventory Management Powered by Bill OCR &amp; Excel Import</h1>
+        <p class="lead">
+          Skip hours of manual data entry. Upload handwritten supplier bills, printed invoices,
+          menu photos, or Excel spreadsheets to extract stock quantities, sizes, and cost prices
+          with instant profit-margin pricing.
+        </p>
+        <a href="/?mode=signup" class="cta">Organize Your Inventory &rarr;</a>
+      </div>
+    </header>
+    <main>
+      <div class="wrap">
+        <h2>Inventory Features Built for Real Shopkeepers</h2>
+        <div class="grid">
+          <article class="card">
+            <h2>Handwritten Bill Photo OCR</h2>
+            <p>Contrast-enhanced Hindi + English OCR extracts left-column piece counts, garment sizes, and wholesale cost rates from paper bills.</p>
+          </article>
+          <article class="card">
+            <h2>Excel Bill &amp; Catalog Import</h2>
+            <p>Upload supplier Excel sheets, skip header/tax noise automatically, apply a bulk profit margin %, or customize prices row by row.</p>
+          </article>
+          <article class="card">
+            <h2>Size &amp; Weight Variants</h2>
+            <p>Manage S, M, L, XL, or 28–40 apparel matrices under Ladies, Gents, and Children, or 250g, 1kg, and 10kg packs for grocery stores.</p>
+          </article>
+          <article class="card">
+            <h2>Auto Stock Deduction &amp; Alerts</h2>
+            <p>Every POS sale updates remaining stock live in PostgreSQL and flags low-stock thresholds before fast-moving items run out.</p>
+          </article>
+        </div>
+      </div>
+    </main>
+    <footer>
+      <p>&copy; 2026 BB.com &mdash; Business Buddy POS. All rights reserved by BB.com since 2026.</p>
+    </footer>
+  </body>
+</html>
+
