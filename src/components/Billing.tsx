@@ -928,14 +928,14 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[190px_1fr_380px] gap-5 h-full items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-[168px_1fr_360px] gap-4 items-start">
       {/* Vertical Order Mode Navigation */}
-      <aside className="bg-white rounded-2xl border border-slate-200 p-2 flex flex-col gap-1.5 lg:sticky lg:top-4">
+      <aside className="bg-white rounded-2xl border border-slate-200 p-1.5 flex flex-row lg:flex-col flex-wrap gap-1 lg:sticky lg:top-20">
         {dineInEnabled && (
           <button
             type="button"
             onClick={() => setEntryMode('tables')}
-            className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-colors text-left ${
+            className={`flex-1 lg:flex-none lg:w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left ${
               entryMode === 'tables' || (entryMode === 'catalog' && activeTable !== null)
                 ? 'bg-slate-900 text-white shadow-sm'
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
@@ -943,7 +943,7 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
           >
             <span className="inline-flex items-center gap-2">
               <LayoutGrid className="w-4 h-4 shrink-0" />
-              <span>Dine-In Tables</span>
+              <span>Dine-In</span>
             </span>
             {openTableOrders.length > 0 && (
               <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500 text-slate-950">
@@ -955,7 +955,7 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
         <button
           type="button"
           onClick={handleSelectPickup}
-          className={`w-full flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-colors text-left ${
+          className={`flex-1 lg:flex-none lg:w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left ${
             entryMode === 'catalog' && activeTable === null
               ? 'bg-slate-900 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
@@ -970,7 +970,7 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
             setVoiceOpen(false);
             setEntryMode('custom');
           }}
-          className={`w-full flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-colors text-left ${
+          className={`flex-1 lg:flex-none lg:w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left ${
             entryMode === 'custom' && !voiceOpen && !listening
               ? 'bg-slate-900 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
@@ -986,7 +986,7 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
             setVoiceOpen(true);
             if (speechSupported && !listening) startVoiceListening();
           }}
-          className={`w-full flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-colors text-left ${
+          className={`flex-1 lg:flex-none lg:w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left ${
             listening
               ? 'bg-red-600 text-white animate-pulse shadow-sm'
               : entryMode === 'custom' && voiceOpen
@@ -997,18 +997,32 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
           <Mic className="w-4 h-4 shrink-0" />
           <span>{listening ? 'Listening...' : 'Voice Bill'}</span>
         </button>
+        {dineInEnabled && (
+          <div className="hidden lg:block mt-1 pt-2 px-2 pb-1 border-t border-slate-100 text-[11px] space-y-1">
+            <div className="flex items-center justify-between text-slate-500">
+              <span>Vacant</span>
+              <span className="font-semibold text-slate-700">
+                {Math.max(0, tableLabels.length - openTableOrders.length)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-slate-500">
+              <span>Occupied</span>
+              <span className="font-semibold text-emerald-600">{openTableOrders.length}</span>
+            </div>
+          </div>
+        )}
       </aside>
 
       {/* Product picker / Dine-In tables / Custom billing */}
       <div className="min-w-0">
         {entryMode === 'catalog' && (
-          <div className="relative mb-4">
+          <div className="relative mb-3">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by name or code..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
+              className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
             />
           </div>
         )}
@@ -1061,11 +1075,11 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
             )}
 
           {entryMode === 'tables' && dineInEnabled ? (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-3 rounded-2xl border border-slate-200">
                 <div>
                   <h2 className="text-sm font-semibold text-slate-900">Dine-In Floor Plan</h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-slate-500">
                     Tap a vacant table to start taking an order, or tap an occupied table to add items or settle the bill.
                   </p>
                 </div>
@@ -1175,7 +1189,7 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
               </div>
             </div>
           ) : entryMode === 'custom' ? (
-            <div className="space-y-4 max-w-2xl">
+            <div className="space-y-4">
               {/* Voice Command Custom Bill Assistant */}
               <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
                 <div className="px-5 py-3.5 bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 text-white flex flex-wrap items-center justify-between gap-3">
@@ -1654,7 +1668,7 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
         </div>
 
         {/* Cart */}
-        <div className="bg-white rounded-2xl border border-slate-200 flex flex-col h-fit lg:sticky lg:top-4 max-h-[calc(100vh-7rem)]">
+        <div className="bg-white rounded-2xl border border-slate-200 flex flex-col h-fit lg:sticky lg:top-20 max-h-[calc(100vh-6rem)]">
           <div className="flex items-center gap-2 p-4 border-b border-slate-100">
             <ShoppingCart className="w-5 h-5 text-slate-500" />
             <h2 className="font-semibold text-slate-900">Current Sale</h2>

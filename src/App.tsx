@@ -631,7 +631,7 @@ export default function App() {
     <ShopContext.Provider value={shopContext}>
       <div className="min-h-screen bg-slate-50 flex flex-col">
         <header className="bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 text-white border-b border-white/10 sticky top-0 z-40">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-4">
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-4">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center shrink-0 shadow-lg shadow-emerald-500/20">
                 <Store className="w-5 h-5 text-slate-950" />
@@ -677,7 +677,11 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6">
+        <main
+          className={`flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 ${
+            tab === 'billing' ? 'py-4' : 'py-6'
+          }`}
+        >
           <Suspense
             fallback={
               <div className="py-16 text-center text-sm text-slate-400">
@@ -697,7 +701,7 @@ export default function App() {
         </main>
 
         <footer className="bg-slate-950 text-slate-400 border-t border-white/10 pb-20 md:pb-5 pt-5">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 text-slate-300">
               <Store className="w-4 h-4 text-emerald-400" />
               <span className="font-medium">Business Buddy</span>
