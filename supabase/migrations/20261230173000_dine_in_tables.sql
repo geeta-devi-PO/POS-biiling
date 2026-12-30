@@ -17,7 +17,7 @@
 */
 
 ALTER TABLE public.shops
-  ADD COLUMN IF NOT EXISTS dine_in_enabled boolean NOT NULL DEFAULT false;
+  ADD COLUMN IF NOT EXISTS dine_in_enabled boolean NOT NULL DEFAULT true;
 
 ALTER TABLE public.shops
   ADD COLUMN IF NOT EXISTS dine_in_tables smallint NOT NULL DEFAULT 8;

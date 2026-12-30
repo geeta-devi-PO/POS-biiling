@@ -1,5 +1,25 @@
 import { supabase } from '@/lib/supabase';
-import type { CartLine, DineInOrder, DineInOrderStatus } from '@/lib/types';
+import type { Bill, CartLine, DineInOrder, DineInOrderStatus } from '@/lib/types';
+
+export function classifyBillOrderType(
+  bill: Pick<Bill, 'customer_name'>
+): 'dine-in' | 'pickup' {
+  const name = (bill.customer_name ?? '').trim();
+  if (
+    /\(\s*Dine-In\s*\)/i.test(name) ||
+    /\(\s*Table\s+\d+\s*\)/i.test(name) ||
+    /^Table\s+\d+\b/i.test(name)
+  ) {
+    return 'dine-in';
+  }
+  return 'pickup';
+}
+
+export function extractBillTableLabel(customerName?: string | null): string | null {
+  if (!customerName) return null;
+  const m = customerName.match(/\b(Table\s+\d+)\b/i);
+  return m ? m[1] : null;
+}
 
 function localStorageKey(shopId: string): string {
   return `pos_dine_in_orders_${shopId}`;

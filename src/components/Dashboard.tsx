@@ -6,13 +6,20 @@ import {
   DollarSign,
   LayoutGrid,
   Package,
+  Receipt,
   Settings as SettingsIcon,
+  ShoppingBag,
   TrendingUp,
   Users,
+  UtensilsCrossed,
 } from 'lucide-react';
 import type { Bill, DineInOrder, Product } from '@/lib/types';
 import { formatMoney, useShop } from '@/lib/shop-context';
-import { getDineInTableLabels, loadOpenTableOrders } from '@/lib/dine-in';
+import {
+  classifyBillOrderType,
+  getDineInTableLabels,
+  loadOpenTableOrders,
+} from '@/lib/dine-in';
 
 interface DashboardProps {
   products: Product[];
@@ -44,6 +51,9 @@ export default function Dashboard({
     [shop?.dine_in_tables]
   );
   const [openTableOrders, setOpenTableOrders] = useState<DineInOrder[]>([]);
+  const [billsTab, setBillsTab] = useState<'ongoing' | 'recent'>(() =>
+    shop?.dine_in_enabled ? 'ongoing' : 'recent'
+  );
 
   useEffect(() => {
     if (!dineInEnabled || !shop?.id) {
@@ -249,20 +259,18 @@ export default function Dashboard({
                     key={label}
                     type="button"
                     onClick={() => onOpenBilling?.(label)}
-                    className={`text-left rounded-xl border p-3 transition-all flex flex-col justify-between gap-2 ${
-                      order
+                    className={`text-left rounded-xl border p-3 transition-all flex flex-col justify-between gap-2 ${order
                         ? 'bg-slate-900 text-white border-emerald-500/60 hover:border-emerald-400 shadow-sm'
                         : 'bg-white text-slate-900 border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/30'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-between gap-1.5">
                       <span className="text-xs font-semibold truncate">{label}</span>
                       <span
-                        className={`px-1.5 py-0.5 rounded-full text-[9px] font-semibold uppercase ${
-                          order
+                        className={`px-1.5 py-0.5 rounded-full text-[9px] font-semibold uppercase ${order
                             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
                             : 'bg-slate-100 text-slate-500'
-                        }`}
+                          }`}
                       >
                         {order ? 'Occupied' : 'Vacant'}
                       </span>
@@ -343,15 +351,13 @@ export default function Dashboard({
               {stats.lowStock.map((p) => (
                 <div key={p.id} className="flex items-center gap-3">
                   <span
-                    className={`w-2 h-2 rounded-full ${
-                      p.stock === 0 ? 'bg-red-500' : 'bg-amber-500'
-                    }`}
+                    className={`w-2 h-2 rounded-full ${p.stock === 0 ? 'bg-red-500' : 'bg-amber-500'
+                      }`}
                   />
                   <span className="flex-1 text-sm text-slate-700 truncate">{p.name}</span>
                   <span
-                    className={`text-sm font-medium ${
-                      p.stock === 0 ? 'text-red-500' : 'text-amber-600'
-                    }`}
+                    className={`text-sm font-medium ${p.stock === 0 ? 'text-red-500' : 'text-amber-600'
+                      }`}
                   >
                     {p.stock} left
                   </span>
@@ -363,41 +369,180 @@ export default function Dashboard({
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-200 p-5">
-        <h2 className="font-semibold text-slate-900 mb-3">Recent bills</h2>
-        {stats.recentBills.length === 0 ? (
-          <p className="text-sm text-slate-400 py-4">No bills yet.</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setBillsTab('ongoing')}
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                billsTab === 'ongoing'
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <UtensilsCrossed className="w-3.5 h-3.5" />
+              Ongoing Bills
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                  openTableOrders.length > 0
+                    ? 'bg-emerald-500 text-slate-950'
+                    : 'bg-slate-200 text-slate-600'
+                }`}
+              >
+                {openTableOrders.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setBillsTab('recent')}
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                billsTab === 'recent'
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Receipt className="w-3.5 h-3.5" />
+              Recent Bills
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 text-slate-700">
+                {stats.recentBills.length}
+              </span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onOpenBilling?.()}
+            className="text-xs font-medium text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1"
+          >
+            Go to Billing <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {billsTab === 'ongoing' ? (
+          openTableOrders.length === 0 ? (
+            <div className="py-6 text-center space-y-2">
+              <p className="text-sm text-slate-400">
+                No ongoing dine-in bills right now.
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenBilling?.()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors"
+              >
+                Start Order in Billing <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {openTableOrders.map((order) => {
+                const runningTotal = order.items.reduce(
+                  (sum, item) => sum + item.price * item.quantity,
+                  0
+                );
+                const itemCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
+                const itemPreview = order.items
+                  .slice(0, 3)
+                  .map((i) => `${i.quantity}× ${i.name}`)
+                  .join(', ');
+                return (
+                  <button
+                    key={order.id}
+                    type="button"
+                    onClick={() => onOpenBilling?.(order.table_label)}
+                    className="w-full text-left flex items-center justify-between gap-4 py-3 px-2 rounded-xl hover:bg-slate-50 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="px-2 py-0.5 rounded-md bg-slate-900 text-emerald-300 text-xs font-semibold">
+                          {order.table_label}
+                        </span>
+                        <span className="text-sm font-medium text-slate-900 truncate">
+                          {order.customer_name || `${order.guest_count} Guests`}
+                        </span>
+                        <span className="text-xs text-slate-400 inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {formatElapsedTime(order.created_at)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1 truncate">
+                        {itemCount} {itemCount === 1 ? 'item' : 'items'}
+                        {itemPreview ? ` · ${itemPreview}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="font-semibold text-slate-900">
+                        {formatMoney(runningTotal, shop)}
+                      </span>
+                      <span className="text-xs font-medium text-emerald-600 inline-flex items-center gap-1">
+                        Settle <ArrowRight className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )
+        ) : stats.recentBills.length === 0 ? (
+          <p className="text-sm text-slate-400 py-4">No recent completed bills yet.</p>
         ) : (
           <div className="divide-y divide-slate-50">
-            {stats.recentBills.map((b) => (
-              <div key={b.id} className="flex items-center justify-between py-2.5 text-sm">
-                <div>
-                  <p className="font-medium text-slate-900">{b.bill_number}</p>
-                  <p className="text-xs text-slate-400">
-                    {b.customer_name} · {new Date(b.created_at).toLocaleDateString()}
-                  </p>
+                  {stats.recentBills.map((b) => {
+                    const orderType = classifyBillOrderType(b);
+                    return (
+                <div key={b.id} className="flex items-center justify-between py-2.5 text-sm gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="font-medium text-slate-900">{b.bill_number}</p>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          orderType === 'dine-in'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {orderType === 'dine-in' ? (
+                          <UtensilsCrossed className="w-2.5 h-2.5" />
+                        ) : (
+                          <ShoppingBag className="w-2.5 h-2.5" />
+                        )}
+                        {orderType === 'dine-in' ? 'Dine-In' : 'Pickup'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 truncate">
+                      {b.customer_name} · {new Date(b.created_at).toLocaleString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="font-semibold text-slate-900">{formatMoney(b.total, shop)}</span>
+                    <p className="text-[11px] text-slate-400">{b.payment_method}</p>
+                  </div>
                 </div>
-                <span className="font-semibold text-slate-900">{formatMoney(b.total, shop)}</span>
+                );
+            })}
               </div>
-            ))}
+            )}
           </div>
-        )}
-      </div>
     </div>
-  );
+      );
 }
 
-function StatCard({
-  label,
-  value,
-  sub,
-  icon,
-  tone,
+      function StatCard({
+        label,
+        value,
+        sub,
+        icon,
+        tone,
 }: {
-  label: string;
-  value: string;
-  sub: string;
-  icon: React.ReactNode;
-  tone: 'hero' | 'slate' | 'emerald' | 'amber';
+        label: string;
+      value: string;
+      sub: string;
+      icon: React.ReactNode;
+      tone: 'hero' | 'slate' | 'emerald' | 'amber';
 }) {
   if (tone === 'hero') {
     return (
@@ -411,23 +556,23 @@ function StatCard({
           <p className="text-xs text-emerald-300">{sub}</p>
         </div>
       </div>
-    );
+      );
   }
-  const tones = {
-    slate: 'bg-slate-100 text-slate-600',
-    emerald: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
-    amber: 'bg-amber-50 text-amber-600 border border-amber-200',
+      const tones = {
+        slate: 'bg-slate-100 text-slate-600',
+      emerald: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+      amber: 'bg-amber-50 text-amber-600 border border-amber-200',
   } as const;
-  return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center gap-3 shadow-sm">
-      <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tones[tone]}`}>
-        {icon}
+      return (
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center gap-3 shadow-sm">
+        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tones[tone]}`}>
+          {icon}
+        </div>
+        <div className="min-w-0">
+          <p className="text-xs text-slate-400">{label}</p>
+          <p className="font-semibold text-slate-900 truncate">{value}</p>
+          <p className="text-xs text-slate-400">{sub}</p>
+        </div>
       </div>
-      <div className="min-w-0">
-        <p className="text-xs text-slate-400">{label}</p>
-        <p className="font-semibold text-slate-900 truncate">{value}</p>
-        <p className="text-xs text-slate-400">{sub}</p>
-      </div>
-    </div>
-  );
+      );
 }
