@@ -6,6 +6,7 @@ import {
   parseBillReceiptMeta,
   resolvePosBillConfig,
 } from '@/lib/pos-bill-config';
+import { classifyBillOrderType, extractBillTableLabel } from '@/lib/dine-in';
 
 export function printHtmlInSameTab(html: string): void {
   const EXISTING_ID = 'bb-print-frame';
@@ -146,33 +147,74 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
     shop: Shop | null;
     kotNote?: string;
     tokenNo?: string;
+    orderMode?: 'dine-in' | 'pickup' | 'counter';
+    tableLabel?: string | null;
     fontSize?: PosFontSize;
   }
 
   function renderKotSectionHtml({
     bill,
+    customerName,
     items,
-    shop,
     kotNote,
     tokenNo,
+    orderMode,
+    tableLabel,
     withCutHeader,
   }: KotPrintOptions & { withCutHeader: boolean }): string {
-    const now = new Date();
+    const now = bill ? new Date(bill.created_at) : new Date();
+    const dateStr = now.toLocaleDateString('en-GB');
+    const timeStr = now.toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
     const billRef =
       bill?.bill_number ??
-      `ORD-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+      `KOT-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
     const token =
       (tokenNo && tokenNo.trim()) ||
-      (bill ? getKotToken(bill.bill_number) : billRef.replace(/^ORD-/, ''));
-    const totalQty = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
-    const noteClean = (kotNote || '').trim();
+      (bill ? getKotToken(bill.bill_number) : billRef.replace(/^KOT-/, ''));
+    const kotRefLabel = tokenNo?.trim() ? `KOT #${token}` : billRef;
+
+    const rawCustomer = (customerName ?? bill?.customer_name ?? '').trim();
+    const resolvedTable =
+      (tableLabel && tableLabel.trim()) || extractBillTableLabel(rawCustomer) || '';
+    const inferredMode =
+      orderMode ??
+      (resolvedTable
+        ? 'dine-in'
+        : bill
+          ? classifyBillOrderType(bill)
+          : /\(\s*Pickup\s*\)|^Pickup$/i.test(rawCustomer)
+            ? 'pickup'
+            : 'counter');
+    const modeLabel =
+      inferredMode === 'dine-in'
+        ? 'DINE IN'
+        : inferredMode === 'pickup'
+          ? 'PICKUP'
+          : 'COUNTER';
+
+    const cleanCustomer = rawCustomer
+      .replace(/\(\s*Table\s+\d+\s*\)/gi, '')
+      .replace(/\(\s*Dine-In\s*\)/gi, '')
+      .replace(/\(\s*Pickup\s*\)/gi, '')
+      .replace(/^Table\s+\d+\s*$/gi, '')
+      .replace(/^(Pickup|Walk-in)$/gi, '')
+      .trim();
+
+    const rawNote = (kotNote || '').trim();
+    const noteClean =
+      rawNote && rawNote.toLowerCase() !== resolvedTable.toLowerCase() ? rawNote : '';
 
     const kotRows = items
       .map(
-        (item) => `
+        (item, idx) => `
         <tr class="kot-item-row">
-          <td class="kot-qty">${item.quantity}</td>
+          <td class="kot-sl">${idx + 1}</td>
           <td class="kot-name">${escapeHtml(item.product_name)}</td>
+          <td class="kot-qty">${item.quantity}</td>
         </tr>`
       )
       .join('');
@@ -183,33 +225,46 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
         : ''
       }
     <section class="kot-section${withCutHeader ? ' kot-page-break' : ''}">
-      <div class="kot-shop-title">${escapeHtml(shop?.name ?? 'My Shop')}</div>
-      <div class="kot-banner">KOT</div>
-      <div class="kot-token-row">
-        <span class="kot-token">KOT #${escapeHtml(token)}</span>
-        <span class="kot-bill-ref">${escapeHtml(billRef)}</span>
+      <div class="kot-title">KOT</div>
+      <div class="kot-top-row">
+        <span>${escapeHtml(kotRefLabel)}</span>
+        <span>${escapeHtml(dateStr)} ${escapeHtml(timeStr)}</span>
       </div>
-      ${noteClean
-        ? `<div class="meta"><div class="kot-note-box"><strong>Table / Note:</strong> ${escapeHtml(noteClean)}</div></div>`
-        : ''
-      }
+      <div class="kot-solid-line"></div>
+      <div class="kot-meta">
+        <div class="kot-meta-row">
+          <span class="kot-meta-lbl">Order Type :</span>
+          <span class="kot-mode-bold">${escapeHtml(modeLabel)}</span>
+        </div>
+        ${cleanCustomer
+          ? `<div class="kot-meta-row"><span class="kot-meta-lbl">Customer :</span><span>${escapeHtml(cleanCustomer)}</span></div>`
+          : ''
+        }
+        ${resolvedTable
+          ? `<div class="kot-meta-row"><span class="kot-meta-lbl">Table No. :</span><span>${escapeHtml(resolvedTable)}</span></div>`
+          : ''
+        }
+        ${noteClean
+          ? `<div class="kot-meta-row"><span class="kot-meta-lbl kot-note-bold">Note :</span><span class="kot-note-bold">${escapeHtml(noteClean)}</span></div>`
+          : ''
+        }
+      </div>
+      <div class="kot-solid-line"></div>
       <table class="kot-table">
         <thead>
           <tr>
-            <th class="kot-qty-h">QTY</th>
-            <th class="kot-name-h">ITEM</th>
+            <th class="kot-sl-h">Sl.No</th>
+            <th class="kot-name-h">Item Name</th>
+            <th class="kot-qty-h">Qty.</th>
           </tr>
         </thead>
         <tbody>
           ${kotRows}
         </tbody>
       </table>
-      <div class="divider"></div>
-      <div class="row kot-summary">
-        <span>Items: ${items.length}</span>
-        <span>Total Qty: ${totalQty}</span>
-      </div>
-      <p class="thanks">Prepare promptly &middot; Check items before serving</p>
+      <div class="kot-solid-line"></div>
+      <div class="kot-total-items">Total Items : &nbsp; ${items.length}</div>
+      <div class="kot-dash-end"></div>
     </section>
   `;
   }
@@ -221,16 +276,18 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
     shop,
     kotNote,
     tokenNo,
+    orderMode,
+    tableLabel,
     fontSize,
   }: KotPrintOptions) {
     const baseFont = fontSize ?? getPosFontSize(shop);
     const now = new Date();
     const billRef =
       bill?.bill_number ??
-      `ORD-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+      `KOT-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
     const token =
       (tokenNo && tokenNo.trim()) ||
-      (bill ? getKotToken(bill.bill_number) : billRef.replace(/^ORD-/, ''));
+      (bill ? getKotToken(bill.bill_number) : billRef.replace(/^KOT-/, ''));
     const kotHtml = renderKotSectionHtml({
       bill,
       customerName,
@@ -238,6 +295,8 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
       shop,
       kotNote,
       tokenNo: token,
+      orderMode,
+      tableLabel,
       withCutHeader: false,
     });
 
@@ -249,73 +308,59 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    font-family: 'Courier New', monospace;
+    font-family: Arial, Helvetica, sans-serif;
     width: 80mm;
     margin: 0 auto;
-    padding: 6mm 4mm;
+    padding: 5mm 4mm;
     color: #000;
     font-size: ${baseFont}px;
     line-height: 1.45;
   }
-  .meta, .divider { border-bottom: 1px dashed #000; }
-  .meta { padding: 6px 0; margin-bottom: 6px; }
-  .divider { margin: 6px 0; }
-  .row { display: flex; justify-content: space-between; gap: 6px; }
-  .thanks { text-align: center; margin-top: 10px; font-size: ${Math.max(baseFont - 1, 9)}px; }
-  .kot-shop-title {
+  .kot-section { width: 100%; }
+  .kot-title {
     text-align: center;
-    font-size: ${baseFont + 4}px;
-    font-weight: bold;
+    font-size: ${baseFont + 5}px;
+    font-weight: 800;
     letter-spacing: 1px;
-    margin-bottom: 5px;
+    margin-bottom: 4px;
   }
-  .kot-banner {
-    background: #000;
-    color: #fff;
-    text-align: center;
-    font-size: ${baseFont + 2}px;
-    font-weight: bold;
-    letter-spacing: 2px;
-    padding: 4px;
-    margin-bottom: 6px;
-  }
-  .kot-token-row {
+  .kot-top-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-bottom: 2px solid #000;
-    padding-bottom: 4px;
+    gap: 6px;
+    font-size: ${Math.max(baseFont - 1, 9)}px;
     margin-bottom: 4px;
   }
-  .kot-token { font-size: ${baseFont + 6}px; font-weight: bold; }
-  .kot-bill-ref { font-size: ${Math.max(baseFont - 1, 9)}px; font-weight: bold; }
-  .kot-note-box {
-    margin-top: 5px;
-    border: 1px solid #000;
-    padding: 4px 6px;
-    font-size: ${baseFont}px;
-    background: #f5f5f5;
+  .kot-solid-line { border-top: 1px solid #000; margin: 4px 0; }
+  .kot-meta { padding: 2px 0; font-size: ${baseFont}px; }
+  .kot-meta-row { display: flex; align-items: baseline; gap: 6px; padding: 1.5px 0; }
+  .kot-meta-lbl { min-width: 78px; flex-shrink: 0; }
+  .kot-mode-bold { font-weight: 800; letter-spacing: 0.4px; }
+  .kot-note-bold { font-weight: 700; word-break: break-word; }
+  .kot-table { width: 100%; border-collapse: collapse; font-size: ${baseFont}px; }
+  .kot-table th {
+    font-weight: normal;
+    padding: 2px 0 4px;
+    border-bottom: 1px solid #000;
   }
-  .kot-table { width: 100%; border-collapse: collapse; margin-top: 4px; }
-  .kot-qty-h { text-align: left; width: 46px; font-size: ${Math.max(baseFont - 1, 9)}px; border-bottom: 1px solid #000; padding-bottom: 3px; }
-  .kot-name-h { text-align: left; font-size: ${Math.max(baseFont - 1, 9)}px; border-bottom: 1px solid #000; padding-bottom: 3px; }
-  .kot-item-row td { padding: 5px 0; border-bottom: 1px dotted #999; vertical-align: top; }
-  .kot-qty { font-size: ${baseFont + 4}px; font-weight: bold; width: 46px; }
-  .kot-name { font-size: ${baseFont + 2}px; font-weight: bold; }
-  .kot-summary { font-size: ${baseFont + 1}px; font-weight: bold; margin-top: 4px; }
-  .dup-banner {
-    border: 1px dashed #000;
-    text-align: center;
-    font-size: ${baseFont}px;
+  .kot-sl-h { text-align: center; width: 38px; }
+  .kot-name-h { text-align: left; padding-left: 6px; }
+  .kot-qty-h { text-align: center; width: 38px; }
+  .kot-item-row td { padding: 2.5px 0; vertical-align: top; }
+  .kot-sl { text-align: center; width: 38px; }
+  .kot-name { padding-left: 6px; word-break: break-word; }
+  .kot-qty { text-align: center; width: 38px; }
+  .kot-total-items {
+    text-align: right;
+    font-size: ${baseFont + 1}px;
     font-weight: bold;
-    letter-spacing: 1.5px;
     padding: 3px 4px;
-    margin: 5px 0 3px;
   }
+  .kot-dash-end { border-top: 1px dashed #000; margin-top: 2px; }
   @page { margin: 0; }
   @media print {
     body { width: 80mm; }
-    .kot-banner { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   }
 </style>
 </head>
@@ -469,9 +514,10 @@ export interface GstInvoiceOptions {
     const kotSection = shouldIncludeKot
       ? renderKotSectionHtml({
           bill,
+          customerName: bill.customer_name,
           items: kotList,
           shop,
-          kotNote,
+          kotNote: resolvedNotes || kotNote,
           tokenNo: kotTokenNo ?? resolvedTokens[resolvedTokens.length - 1],
           withCutHeader: true,
         })
@@ -556,48 +602,48 @@ export interface GstInvoiceOptions {
     margin: 16px 0 12px;
     padding-top: 8px;
   }
-  .kot-section { margin-top: 4px; }
-  .kot-shop-title {
+  .kot-section { margin-top: 4px; width: 100%; }
+  .kot-title {
     text-align: center;
-    font-size: ${baseFont + 4}px;
-    font-weight: bold;
+    font-size: ${baseFont + 5}px;
+    font-weight: 800;
     letter-spacing: 1px;
-    margin-bottom: 5px;
+    margin-bottom: 4px;
   }
-  .kot-banner {
-    background: #000;
-    color: #fff;
-    text-align: center;
-    font-size: ${baseFont + 2}px;
-    font-weight: bold;
-    letter-spacing: 2px;
-    padding: 4px;
-    margin-bottom: 6px;
-  }
-  .kot-token-row {
+  .kot-top-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-bottom: 2px solid #000;
-    padding-bottom: 4px;
+    gap: 6px;
+    font-size: ${Math.max(baseFont - 1, 9)}px;
     margin-bottom: 4px;
   }
-  .kot-token { font-size: ${baseFont + 6}px; font-weight: bold; }
-  .kot-bill-ref { font-size: ${Math.max(baseFont - 1, 9)}px; font-weight: bold; }
-  .kot-note-box {
-    margin-top: 5px;
-    border: 1px solid #000;
-    padding: 4px 6px;
-    font-size: ${baseFont}px;
-    background: #f5f5f5;
+  .kot-solid-line { border-top: 1px solid #000; margin: 4px 0; }
+  .kot-meta { padding: 2px 0; font-size: ${baseFont}px; }
+  .kot-meta-row { display: flex; align-items: baseline; gap: 6px; padding: 1.5px 0; }
+  .kot-meta-lbl { min-width: 78px; flex-shrink: 0; }
+  .kot-mode-bold { font-weight: 800; letter-spacing: 0.4px; }
+  .kot-note-bold { font-weight: 700; word-break: break-word; }
+  .kot-table { width: 100%; border-collapse: collapse; font-size: ${baseFont}px; }
+  .kot-table th {
+    font-weight: normal;
+    padding: 2px 0 4px;
+    border-bottom: 1px solid #000;
   }
-  .kot-table { width: 100%; border-collapse: collapse; margin-top: 4px; }
-  .kot-qty-h { text-align: left; width: 46px; font-size: ${Math.max(baseFont - 1, 9)}px; border-bottom: 1px solid #000; padding-bottom: 3px; }
-  .kot-name-h { text-align: left; font-size: ${Math.max(baseFont - 1, 9)}px; border-bottom: 1px solid #000; padding-bottom: 3px; }
-  .kot-item-row td { padding: 5px 0; border-bottom: 1px dotted #999; vertical-align: top; }
-  .kot-qty { font-size: ${baseFont + 4}px; font-weight: bold; width: 46px; }
-  .kot-name { font-size: ${baseFont + 2}px; font-weight: bold; }
-  .kot-summary { font-size: ${baseFont + 1}px; font-weight: bold; margin-top: 4px; }
+  .kot-sl-h { text-align: center; width: 38px; }
+  .kot-name-h { text-align: left; padding-left: 6px; }
+  .kot-qty-h { text-align: center; width: 38px; }
+  .kot-item-row td { padding: 2.5px 0; vertical-align: top; }
+  .kot-sl { text-align: center; width: 38px; }
+  .kot-name { padding-left: 6px; word-break: break-word; }
+  .kot-qty { text-align: center; width: 38px; }
+  .kot-total-items {
+    text-align: right;
+    font-size: ${baseFont + 1}px;
+    font-weight: bold;
+    padding: 3px 4px;
+  }
+  .kot-dash-end { border-top: 1px dashed #000; margin-top: 2px; }
   .dup-banner {
     border: 1px dashed #000;
     text-align: center;

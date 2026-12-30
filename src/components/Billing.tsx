@@ -512,13 +512,16 @@ export default function Billing({
       setGuestCount(existing.guest_count || 2);
       setCustomerName(existing.customer_name || '');
       setCustomerPhone(existing.customer_phone || '');
-      setKotNote(existing.note || `${tableLabel} (${existing.guest_count || 2} Guests)`);
+      const rawNote = (existing.note ?? '').trim();
+      setKotNote(
+        rawNote && rawNote.toLowerCase() !== tableLabel.toLowerCase() ? rawNote : ''
+      );
     } else {
       setCart([]);
       setGuestCount(2);
       setCustomerName('');
       setCustomerPhone('');
-      setKotNote(tableLabel);
+      setKotNote('');
     }
     setVoiceOpen(false);
     setEntryMode('catalog');
@@ -601,12 +604,17 @@ export default function Billing({
     ]);
     if (alsoPrintKot && kotAllowed) {
       if (latestKotItems.length > 0 && allocatedToken) {
+        const combinedNote = [kotNote.trim(), customerNotes.trim()]
+          .filter(Boolean)
+          .join(' · ');
         printKot({
           customerName,
-          kotNote: noteText,
+          kotNote: combinedNote,
           items: latestKotItems,
           shop,
           tokenNo: allocatedToken,
+          orderMode: 'dine-in',
+          tableLabel: activeTable,
         });
         setTableNotice(
           `Saved ${activeTable} & printed KOT #${allocatedToken} (${pendingKotQty} item${pendingKotQty === 1 ? '' : 's'}).`
@@ -633,13 +641,18 @@ export default function Billing({
     if (itemsToPrint.length === 0) return;
 
     const allocatedToken = allocateNextKotToken(shop?.id);
+    const combinedNote = [kotNote.trim(), customerNotes.trim()]
+      .filter(Boolean)
+      .join(' · ');
 
     printKot({
       customerName,
-      kotNote: kotNote.trim() || activeTable || '',
+      kotNote: combinedNote,
       items: itemsToPrint,
       shop,
       tokenNo: allocatedToken,
+      orderMode: activeTable ? 'dine-in' : dineInEnabled ? 'pickup' : 'counter',
+      tableLabel: activeTable,
     });
 
     const stampedCart = cart.map((l) => {
@@ -1100,7 +1113,7 @@ export default function Billing({
                       bill: receipt,
                       items: itemsForKot,
                       shop,
-                      kotNote,
+                      kotNote: [kotNote.trim(), receiptNotes].filter(Boolean).join(' · '),
                       tokenNo,
                     });
                   }}
