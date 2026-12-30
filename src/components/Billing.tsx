@@ -80,6 +80,8 @@ const VOICE_EXAMPLES = [
 interface BillingProps {
   products: Product[];
   onSaleComplete: () => void;
+  initialTable?: string | null;
+  onInitialTableConsumed?: () => void;
 }
 
 function round2(n: number): number {
@@ -96,7 +98,12 @@ function formatElapsedTime(iso: string): string {
   return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
 }
 
-export default function Billing({ products, onSaleComplete }: BillingProps) {
+export default function Billing({
+  products,
+  onSaleComplete,
+  initialTable,
+  onInitialTableConsumed,
+}: BillingProps) {
   const { shop } = useShop();
   const dineInEnabled = Boolean(shop?.dine_in_enabled);
   const tableLabels = useMemo(
@@ -446,8 +453,8 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
     setTableNotice(null);
   }
 
-  function handleSelectTable(tableLabel: string) {
-    const existing = orderByTable.get(tableLabel);
+  function applyTableSelection(tableLabel: string, sourceOrders: DineInOrder[]) {
+    const existing = sourceOrders.find((o) => o.table_label === tableLabel);
     setActiveTable(tableLabel);
     setError(null);
     setTableNotice(null);
@@ -468,8 +475,27 @@ export default function Billing({ products, onSaleComplete }: BillingProps) {
       setCustomerPhone('');
       setKotNote(tableLabel);
     }
+    setVoiceOpen(false);
     setEntryMode('catalog');
   }
+
+  function handleSelectTable(tableLabel: string) {
+    applyTableSelection(tableLabel, openTableOrders);
+  }
+
+  useEffect(() => {
+    if (!initialTable || !dineInEnabled || !shop?.id) return;
+    let cancelled = false;
+    void loadOpenTableOrders(shop.id).then((orders) => {
+      if (cancelled) return;
+      setOpenTableOrders(orders);
+      applyTableSelection(initialTable, orders);
+      onInitialTableConsumed?.();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialTable, dineInEnabled, shop?.id, onInitialTableConsumed]);
 
   function handleLeaveTable() {
     setActiveTable(null);

@@ -119,6 +119,7 @@ function isAdminPath(): boolean {
 export default function App() {
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => isAdminPath());
   const [tab, setTab] = useState<Tab>('dashboard');
+  const [pendingTable, setPendingTable] = useState<string | null>(null);
   const [session, setSession] = useState<boolean | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
@@ -689,9 +690,24 @@ export default function App() {
               </div>
             }
           >
-            {tab === 'dashboard' && <Dashboard products={products} bills={bills} />}
+            {tab === 'dashboard' && (
+              <Dashboard
+                products={products}
+                bills={bills}
+                onOpenBilling={(tableLabel) => {
+                  setPendingTable(tableLabel ?? null);
+                  setTab('billing');
+                }}
+                onOpenSettings={() => setTab('settings')}
+              />
+            )}
             {tab === 'billing' && (
-              <Billing products={products} onSaleComplete={refresh} />
+              <Billing
+                products={products}
+                onSaleComplete={refresh}
+                initialTable={pendingTable}
+                onInitialTableConsumed={() => setPendingTable(null)}
+              />
             )}
             {tab === 'inventory' && <Inventory products={products} onMutate={mutate} />}
             {tab === 'sales' && <Sales />}
