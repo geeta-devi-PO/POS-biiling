@@ -130,7 +130,7 @@ export default function RevenuePasswordGate({
               className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-40 transition-colors inline-flex items-center justify-center gap-2"
             >
               <Unlock className="w-4 h-4" />
-              {checking ? 'Verifying...' : 'Unlock Sales & Revenue'}
+              {checking ? 'Verifying...' : 'Unlock Protected View'}
             </button>
           </form>
         </div>
@@ -144,7 +144,7 @@ export default function RevenuePasswordGate({
         <div className="flex items-center gap-2 text-xs">
           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
           <span className="text-slate-200">
-            <strong className="text-white">Owner Access Unlocked</strong> · Daily sales &amp; revenue visible for this session
+            <strong className="text-white">Owner Access Unlocked</strong> · Protected views (Inventory, Sales &amp; Reports) visible for this session
           </span>
         </div>
 

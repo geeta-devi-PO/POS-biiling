@@ -22,6 +22,7 @@ import {
 } from '@/lib/product-extras';
 import MenuImageImportModal from '@/components/MenuImageImportModal';
 import ExcelImportModal from '@/components/ExcelImportModal';
+import RevenuePasswordGate from '@/components/RevenuePasswordGate';
 
 export type MutateFn = (action: () => Promise<void>) => Promise<string | null>;
 
@@ -75,6 +76,17 @@ const EMPTY_FORM: FormState = {
 };
 
 export default function Inventory({ products, onMutate }: InventoryProps) {
+  return (
+    <RevenuePasswordGate
+      title="Inventory Protected"
+      description="Enter your password to view inventory stock, cost prices, and manage products."
+    >
+      <InventoryContent products={products} onMutate={onMutate} />
+    </RevenuePasswordGate>
+  );
+}
+
+function InventoryContent({ products, onMutate }: InventoryProps) {
   const { shop } = useShop();
   const preset = getShopPreset(shop?.shop_type);
   const [search, setSearch] = useState('');
