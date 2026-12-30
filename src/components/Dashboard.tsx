@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { Bill, DineInOrder, Product } from '@/lib/types';
 import { formatMoney, useShop } from '@/lib/shop-context';
+import { normalizeShopType } from '@/lib/shop-presets';
 import {
   classifyBillOrderType,
   getDineInTableLabels,
@@ -43,15 +44,22 @@ export default function Dashboard({
   onOpenSettings,
 }: DashboardProps) {
   const { shop } = useShop();
-  const dineInEnabled = Boolean(shop?.dine_in_enabled);
+  const isRestaurant = normalizeShopType(shop?.shop_type) === 'restaurant';
+  const dineInEnabled = isRestaurant && Boolean(shop?.dine_in_enabled);
   const tableLabels = useMemo(
     () => getDineInTableLabels(shop?.dine_in_tables),
     [shop?.dine_in_tables]
   );
   const [openTableOrders, setOpenTableOrders] = useState<DineInOrder[]>([]);
   const [billsTab, setBillsTab] = useState<'ongoing' | 'recent'>(() =>
-    shop?.dine_in_enabled ? 'ongoing' : 'recent'
+    isRestaurant && shop?.dine_in_enabled ? 'ongoing' : 'recent'
   );
+
+  useEffect(() => {
+    if (!isRestaurant || !dineInEnabled) {
+      setBillsTab('recent');
+    }
+  }, [isRestaurant, dineInEnabled]);
 
   useEffect(() => {
     if (!dineInEnabled || !shop?.id) {
@@ -108,24 +116,30 @@ export default function Dashboard({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard
-          label="Occupied tables"
-          value={
-            dineInEnabled
-              ? `${openTableOrders.length} / ${tableLabels.length}`
-              : 'Off'
-          }
-          sub={dineInEnabled ? `${openTableOrders.length} ongoing` : 'Dine-In disabled'}
-          icon={<LayoutGrid className="w-5 h-5" />}
-          tone="hero"
-        />
+      <div
+        className={`grid gap-3 ${
+          isRestaurant ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3'
+        }`}
+      >
+        {isRestaurant && (
+          <StatCard
+            label="Occupied tables"
+            value={
+              dineInEnabled
+                ? `${openTableOrders.length} / ${tableLabels.length}`
+                : 'Off'
+            }
+            sub={dineInEnabled ? `${openTableOrders.length} ongoing` : 'Dine-In disabled'}
+            icon={<LayoutGrid className="w-5 h-5" />}
+            tone="hero"
+          />
+        )}
         <StatCard
           label="Orders today"
           value={String(stats.todayCount)}
           sub={`${stats.billCount} total bills`}
           icon={<Receipt className="w-5 h-5" />}
-          tone="emerald"
+          tone={isRestaurant ? 'emerald' : 'hero'}
         />
         <StatCard
           label="Products"
@@ -143,7 +157,8 @@ export default function Dashboard({
         />
       </div>
 
-      {/* Dine-In Tables View & Occupied Tables */}
+      {/* Dine-In Tables View & Occupied Tables (Restaurant shops only) */}
+      {isRestaurant && (
       <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -305,93 +320,55 @@ export default function Dashboard({
           </div>
         )}
       </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
-          <h2 className="font-semibold text-slate-900 mb-3">Best sellers</h2>
-          {stats.topItems.length === 0 ? (
-            <p className="text-sm text-slate-400 py-4">No sales yet.</p>
-          ) : (
-            <div className="space-y-3">
-              {stats.topItems.map(([name, qty], i) => (
-                <div key={name} className="flex items-center gap-3">
-                  <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-500 text-xs font-semibold flex items-center justify-center">
-                    {i + 1}
-                  </span>
-                  <span className="flex-1 text-sm text-slate-700 truncate">{name}</span>
-                  <span className="text-sm font-medium text-slate-900">{qty} sold</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
-          <h2 className="font-semibold text-slate-900 mb-3">Restock alerts</h2>
-          {stats.lowStock.length === 0 ? (
-            <p className="text-sm text-slate-400 py-4">All products well stocked.</p>
-          ) : (
-            <div className="space-y-3">
-              {stats.lowStock.map((p) => (
-                <div key={p.id} className="flex items-center gap-3">
-                  <span
-                    className={`w-2 h-2 rounded-full ${p.stock === 0 ? 'bg-red-500' : 'bg-amber-500'
-                      }`}
-                  />
-                  <span className="flex-1 text-sm text-slate-700 truncate">{p.name}</span>
-                  <span
-                    className={`text-sm font-medium ${p.stock === 0 ? 'text-red-500' : 'text-amber-600'
-                      }`}
-                  >
-                    {p.stock} left
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+      )}
 
       <div className="bg-white rounded-2xl border border-slate-200 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200">
-            <button
-              type="button"
-              onClick={() => setBillsTab('ongoing')}
-              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                billsTab === 'ongoing'
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <UtensilsCrossed className="w-3.5 h-3.5" />
-              Ongoing Bills
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${
-                  openTableOrders.length > 0
-                    ? 'bg-emerald-500 text-slate-950'
-                    : 'bg-slate-200 text-slate-600'
+          {isRestaurant ? (
+            <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setBillsTab('ongoing')}
+                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  billsTab === 'ongoing'
+                    ? 'bg-slate-900 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {openTableOrders.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setBillsTab('recent')}
-              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                billsTab === 'recent'
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Receipt className="w-3.5 h-3.5" />
-              Recent Bills
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 text-slate-700">
-                {stats.recentBills.length}
-              </span>
-            </button>
-          </div>
+                <UtensilsCrossed className="w-3.5 h-3.5" />
+                Ongoing Bills
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                    openTableOrders.length > 0
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'bg-slate-200 text-slate-600'
+                  }`}
+                >
+                  {openTableOrders.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setBillsTab('recent')}
+                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  billsTab === 'recent'
+                    ? 'bg-slate-900 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Receipt className="w-3.5 h-3.5" />
+                Recent Bills
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 text-slate-700">
+                  {stats.recentBills.length}
+                </span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Receipt className="w-4 h-4 text-slate-500" />
+              <h2 className="font-semibold text-slate-900">Recent Bills</h2>
+            </div>
+          )}
 
           <button
             type="button"
@@ -402,7 +379,7 @@ export default function Dashboard({
           </button>
         </div>
 
-        {billsTab === 'ongoing' ? (
+        {isRestaurant && billsTab === 'ongoing' ? (
           openTableOrders.length === 0 ? (
             <div className="py-6 text-center space-y-2">
               <p className="text-sm text-slate-400">
@@ -470,9 +447,9 @@ export default function Dashboard({
           <p className="text-sm text-slate-400 py-4">No recent completed bills yet.</p>
         ) : (
           <div className="divide-y divide-slate-50">
-                  {stats.recentBills.map((b) => {
-                    const orderType = classifyBillOrderType(b);
-                    return (
+            {stats.recentBills.map((b) => {
+              const orderType = classifyBillOrderType(b);
+              return (
                 <div key={b.id} className="flex items-center justify-between py-2.5 text-sm gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -506,11 +483,57 @@ export default function Dashboard({
                     <p className="text-[11px] text-slate-400">{b.payment_method}</p>
                   </div>
                 </div>
-                );
+              );
             })}
-              </div>
-            )}
           </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5">
+          <h2 className="font-semibold text-slate-900 mb-3">Best sellers</h2>
+          {stats.topItems.length === 0 ? (
+            <p className="text-sm text-slate-400 py-4">No sales yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {stats.topItems.map(([name, qty], i) => (
+                <div key={name} className="flex items-center gap-3">
+                  <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-500 text-xs font-semibold flex items-center justify-center">
+                    {i + 1}
+                  </span>
+                  <span className="flex-1 text-sm text-slate-700 truncate">{name}</span>
+                  <span className="text-sm font-medium text-slate-900">{qty} sold</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200 p-5">
+          <h2 className="font-semibold text-slate-900 mb-3">Restock alerts</h2>
+          {stats.lowStock.length === 0 ? (
+            <p className="text-sm text-slate-400 py-4">All products well stocked.</p>
+          ) : (
+            <div className="space-y-3">
+              {stats.lowStock.map((p) => (
+                <div key={p.id} className="flex items-center gap-3">
+                  <span
+                    className={`w-2 h-2 rounded-full ${p.stock === 0 ? 'bg-red-500' : 'bg-amber-500'
+                      }`}
+                  />
+                  <span className="flex-1 text-sm text-slate-700 truncate">{p.name}</span>
+                  <span
+                    className={`text-sm font-medium ${p.stock === 0 ? 'text-red-500' : 'text-amber-600'
+                      }`}
+                  >
+                    {p.stock} left
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
       );
 }
