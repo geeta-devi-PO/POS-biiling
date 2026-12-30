@@ -59,6 +59,67 @@ export function resolvePosBillConfig(
 }
 
 const NOTES_PREFIX = 'pos_bill_customer_note_';
+const KOT_SEQ_PREFIX = 'pos_daily_kot_seq_';
+const BILL_TOKENS_PREFIX = 'pos_bill_kot_tokens_';
+
+export function allocateNextKotToken(shopId?: string | null): string {
+  const now = new Date();
+  const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+  const key = `${KOT_SEQ_PREFIX}${shopId || 'default'}_${ymd}`;
+  try {
+    const prev = parseInt(localStorage.getItem(key) ?? '0', 10);
+    const next = (Number.isFinite(prev) && prev >= 0 ? prev : 0) + 1;
+    localStorage.setItem(key, String(next));
+    return String(next);
+  } catch {
+    return String((now.getHours() * 60 + now.getMinutes()) || 1);
+  }
+}
+
+export function collectCartKotTokens(
+  items: Array<{ kotTokens?: string[] }>
+): string[] {
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+  for (const item of items) {
+    for (const raw of item.kotTokens ?? []) {
+      const clean = String(raw).trim();
+      if (clean && !seen.has(clean)) {
+        seen.add(clean);
+        ordered.push(clean);
+      }
+    }
+  }
+  return ordered;
+}
+
+export function saveBillKotTokens(billNumber: string, tokens: string[]): void {
+  const clean = Array.from(
+    new Set(tokens.map((t) => String(t).trim()).filter(Boolean))
+  );
+  if (!billNumber || clean.length === 0) return;
+  try {
+    localStorage.setItem(`${BILL_TOKENS_PREFIX}${billNumber}`, JSON.stringify(clean));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getBillKotTokens(billNumber?: string | null): string[] {
+  if (!billNumber) return [];
+  try {
+    const raw = localStorage.getItem(`${BILL_TOKENS_PREFIX}${billNumber}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.map((v) => String(v).trim()).filter(Boolean)
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 export function saveBillCustomerNote(billNumber: string, note: string): void {
   const clean = note.trim();

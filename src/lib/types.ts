@@ -106,6 +106,7 @@ export interface CartLine {
   quantity: number;
   maxStock: number | null;
   kotSentQty?: number;
+  kotTokens?: string[];
 }
 
 export interface Shop {

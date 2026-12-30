@@ -2,6 +2,7 @@ import type { Bill, BillItem, Shop } from '@/lib/types';
 import { formatMoney } from '@/lib/shop-context';
 import {
   getBillCustomerNote,
+  getBillKotTokens,
   parseBillReceiptMeta,
   resolvePosBillConfig,
 } from '@/lib/pos-bill-config';
@@ -131,6 +132,8 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
     includeKot?: boolean;
     kotNote?: string;
     kotItems?: { product_name: string; quantity: number }[];
+    kotTokens?: string[];
+    kotTokenNo?: string;
     customerNotes?: string;
     fontSize?: PosFontSize;
     duplicate?: boolean;
@@ -142,6 +145,7 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
     items: Pick<BillItem, 'product_name' | 'quantity'>[];
     shop: Shop | null;
     kotNote?: string;
+    tokenNo?: string;
     fontSize?: PosFontSize;
   }
 
@@ -150,13 +154,16 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
     items,
     shop,
     kotNote,
+    tokenNo,
     withCutHeader,
   }: KotPrintOptions & { withCutHeader: boolean }): string {
     const now = new Date();
     const billRef =
       bill?.bill_number ??
       `ORD-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
-    const token = bill ? getKotToken(bill.bill_number) : billRef.replace(/^ORD-/, '');
+    const token =
+      (tokenNo && tokenNo.trim()) ||
+      (bill ? getKotToken(bill.bill_number) : billRef.replace(/^ORD-/, ''));
     const totalQty = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
     const noteClean = (kotNote || '').trim();
 
@@ -207,19 +214,30 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
   `;
   }
 
-  export function printKot({ bill, customerName, items, shop, kotNote, fontSize }: KotPrintOptions) {
+  export function printKot({
+    bill,
+    customerName,
+    items,
+    shop,
+    kotNote,
+    tokenNo,
+    fontSize,
+  }: KotPrintOptions) {
     const baseFont = fontSize ?? getPosFontSize(shop);
     const now = new Date();
     const billRef =
       bill?.bill_number ??
       `ORD-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
-    const token = bill ? getKotToken(bill.bill_number) : billRef.replace(/^ORD-/, '');
+    const token =
+      (tokenNo && tokenNo.trim()) ||
+      (bill ? getKotToken(bill.bill_number) : billRef.replace(/^ORD-/, ''));
     const kotHtml = renderKotSectionHtml({
       bill,
       customerName,
       items,
       shop,
       kotNote,
+      tokenNo: token,
       withCutHeader: false,
     });
 
@@ -410,6 +428,8 @@ export interface GstInvoiceOptions {
     includeKot,
     kotNote,
     kotItems,
+    kotTokens,
+    kotTokenNo,
     customerNotes,
     fontSize,
     duplicate,
@@ -417,6 +437,10 @@ export interface GstInvoiceOptions {
     const baseFont = fontSize ?? getPosFontSize(shop);
     const cfg = resolvePosBillConfig(shop);
     const meta = parseBillReceiptMeta(bill);
+    const resolvedTokens =
+      kotTokens && kotTokens.length > 0 ? kotTokens : getBillKotTokens(bill.bill_number);
+    const tokenDisplayText =
+      resolvedTokens.length > 0 ? resolvedTokens.join(', ') : meta.tokenNoDisplay;
     const resolvedNotes = (
       customerNotes ??
       getBillCustomerNote(bill.bill_number) ??
@@ -443,7 +467,14 @@ export interface GstInvoiceOptions {
       .join('');
 
     const kotSection = shouldIncludeKot
-      ? renderKotSectionHtml({ bill, items: kotList, shop, kotNote, withCutHeader: true })
+      ? renderKotSectionHtml({
+          bill,
+          items: kotList,
+          shop,
+          kotNote,
+          tokenNo: kotTokenNo ?? resolvedTokens[resolvedTokens.length - 1],
+          withCutHeader: true,
+        })
       : '';
 
     const html = `<!doctype html>
@@ -600,7 +631,7 @@ export interface GstInvoiceOptions {
     <div class="meta-col">
       ${cfg.show_date_time ? `<div>Date: ${escapeHtml(meta.datePart)}<br />${escapeHtml(meta.timePart)}</div>` : ''}
       ${cfg.show_cashier && cfg.cashier_name.trim() ? `<div>Cashier: ${escapeHtml(cfg.cashier_name)}</div>` : ''}
-      ${cfg.show_token_no ? `<div class="bold">Token No.: ${escapeHtml(meta.tokenNoDisplay)}</div>` : ''}
+      ${cfg.show_token_no ? `<div class="bold">Token No.: ${escapeHtml(tokenDisplayText)}</div>` : ''}
     </div>
     <div class="meta-col-right">
       ${cfg.show_order_type ? `<div class="bold">${escapeHtml(meta.orderTypeLabel)}</div>` : ''}

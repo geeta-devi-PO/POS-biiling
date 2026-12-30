@@ -24,7 +24,12 @@ import type { Bill, CartLine, DineInOrder, Product } from '@/lib/types';
 import { useShop, formatMoney } from '@/lib/shop-context';
 import { printKot, printReceipt } from '@/lib/print-receipt';
 import { checkout, type CheckoutPayload } from '@/lib/db';
-import { saveBillCustomerNote } from '@/lib/pos-bill-config';
+import {
+  allocateNextKotToken,
+  collectCartKotTokens,
+  saveBillCustomerNote,
+  saveBillKotTokens,
+} from '@/lib/pos-bill-config';
 import {
   closeTableOrder,
   getDineInTableLabels,
@@ -137,6 +142,7 @@ export default function Billing({
   const [receiptKotItems, setReceiptKotItems] = useState<
     { product_name: string; quantity: number }[]
   >([]);
+  const [receiptKotTokens, setReceiptKotTokens] = useState<string[]>([]);
   const kotAllowed = Boolean(shop?.kot_enabled);
   const [includeKot, setIncludeKot] = useState<boolean>(kotAllowed);
   const [kotNote, setKotNote] = useState('');
@@ -469,6 +475,8 @@ export default function Billing({
     [cart]
   );
 
+  const cartKotTokens = useMemo(() => collectCartKotTokens(cart), [cart]);
+
   const orderByTable = useMemo(() => {
     const map = new Map<string, DineInOrder>();
     for (const o of openTableOrders) {
@@ -557,8 +565,19 @@ export default function Billing({
     const noteText = kotNote.trim() || activeTable;
     const latestKotItems = pendingKotItems;
     const shouldPrint = alsoPrintKot && kotAllowed && latestKotItems.length > 0;
-    const nextCart = shouldPrint
-      ? cart.map((l) => ({ ...l, kotSentQty: l.quantity }))
+    const allocatedToken = shouldPrint ? allocateNextKotToken(shop.id) : null;
+    const nextCart = shouldPrint && allocatedToken
+      ? cart.map((l) => {
+          const sent = Math.max(0, l.kotSentQty ?? 0);
+          const hasDelta = l.quantity - sent > 0;
+          return {
+            ...l,
+            kotSentQty: l.quantity,
+            kotTokens: hasDelta
+              ? [...(l.kotTokens ?? []), allocatedToken]
+              : l.kotTokens,
+          };
+        })
       : cart;
 
     const { order, error: saveErr } = await saveTableOrder({
@@ -581,15 +600,16 @@ export default function Billing({
       ...prev.filter((o) => o.table_label !== activeTable),
     ]);
     if (alsoPrintKot && kotAllowed) {
-      if (latestKotItems.length > 0) {
+      if (latestKotItems.length > 0 && allocatedToken) {
         printKot({
           customerName,
           kotNote: noteText,
           items: latestKotItems,
           shop,
+          tokenNo: allocatedToken,
         });
         setTableNotice(
-          `Saved ${activeTable} & printed KOT for ${pendingKotQty} latest item${pendingKotQty === 1 ? '' : 's'}.`
+          `Saved ${activeTable} & printed KOT #${allocatedToken} (${pendingKotQty} item${pendingKotQty === 1 ? '' : 's'}).`
         );
       } else {
         setTableNotice(
@@ -612,14 +632,27 @@ export default function Billing({
 
     if (itemsToPrint.length === 0) return;
 
+    const allocatedToken = allocateNextKotToken(shop?.id);
+
     printKot({
       customerName,
       kotNote: kotNote.trim() || activeTable || '',
       items: itemsToPrint,
       shop,
+      tokenNo: allocatedToken,
     });
 
-    const stampedCart = cart.map((l) => ({ ...l, kotSentQty: l.quantity }));
+    const stampedCart = cart.map((l) => {
+      const sent = Math.max(0, l.kotSentQty ?? 0);
+      const shouldTag = forceFull || l.quantity - sent > 0;
+      return {
+        ...l,
+        kotSentQty: l.quantity,
+        kotTokens: shouldTag
+          ? [...(l.kotTokens ?? []), allocatedToken]
+          : l.kotTokens,
+      };
+    });
     setCart(stampedCart);
 
     if (activeTable && shop?.id) {
@@ -639,8 +672,8 @@ export default function Billing({
       ]);
       setTableNotice(
         forceFull
-          ? `Reprinted full KOT for ${activeTable}.`
-          : `Printed KOT for latest ${itemsToPrint.reduce((s, i) => s + i.quantity, 0)} item(s).`
+          ? `Reprinted full KOT #${allocatedToken} for ${activeTable}.`
+          : `Printed KOT #${allocatedToken} for latest ${itemsToPrint.reduce((s, i) => s + i.quantity, 0)} item(s).`
       );
     }
   }
@@ -681,8 +714,14 @@ export default function Billing({
         paymentMethod,
         currencySymbol: shop?.currency_symbol ?? '₹',
       };
+      const priorTokens = collectCartKotTokens(cart);
+      const pendingAtCheckout = pendingKotItems;
       const bill = await checkout(cart, payload);
-      setReceiptKotItems(pendingKotItems);
+      setReceiptKotItems(pendingAtCheckout);
+      setReceiptKotTokens(priorTokens);
+      if (priorTokens.length > 0) {
+        saveBillKotTokens(bill.bill_number, priorTokens);
+      }
       if (customerNotes.trim()) {
         saveBillCustomerNote(bill.bill_number, customerNotes);
       }
@@ -941,6 +980,14 @@ export default function Billing({
               <span>Payment</span>
               <span>{receipt.payment_method}</span>
             </div>
+            {receiptKotTokens.length > 0 && (
+              <div className="flex justify-between text-slate-500">
+                <span>KOT Token No.</span>
+                <span className="font-semibold text-slate-800">
+                  {receiptKotTokens.join(', ')}
+                </span>
+              </div>
+            )}
             <div className="border-t border-dashed my-3" />
             {receipt.bill_items?.map((item, i) => (
               <div key={i} className="flex justify-between gap-2">
@@ -1007,36 +1054,56 @@ export default function Billing({
             <div className={kotAllowed ? 'grid grid-cols-2 gap-2.5' : 'flex'}>
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  let finalTokens = receiptKotTokens;
+                  let finalTokenNo: string | undefined;
+                  if (kotAllowed && includeKot && receiptKotItems.length > 0) {
+                    finalTokenNo = allocateNextKotToken(shop?.id);
+                    finalTokens = Array.from(new Set([...receiptKotTokens, finalTokenNo]));
+                    setReceiptKotTokens(finalTokens);
+                    saveBillKotTokens(receipt.bill_number, finalTokens);
+                    setReceiptKotItems([]);
+                  }
                   printReceipt({
                     bill: receipt,
                     items: receipt.bill_items ?? [],
                     shop,
-                    includeKot: kotAllowed && includeKot && receiptKotItems.length > 0,
+                    includeKot: Boolean(finalTokenNo),
                     kotNote,
                     kotItems: receiptKotItems,
+                    kotTokens: finalTokens,
+                    kotTokenNo: finalTokenNo,
                     customerNotes: receiptNotes,
-                  })
-                }
+                  });
+                }}
                 className="flex-1 py-3 px-3 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition-colors inline-flex items-center justify-center gap-2"
               >
                 <Printer className="w-4 h-4" />
-                {kotAllowed && includeKot ? 'POS + KOT Print' : 'POS Print (80mm)'}
+                {kotAllowed && includeKot && receiptKotItems.length > 0
+                  ? 'POS + KOT Print'
+                  : 'POS Print (80mm)'}
               </button>
               {kotAllowed && (
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    const tokenNo = allocateNextKotToken(shop?.id);
+                    const nextTokens = Array.from(new Set([...receiptKotTokens, tokenNo]));
+                    setReceiptKotTokens(nextTokens);
+                    saveBillKotTokens(receipt.bill_number, nextTokens);
+                    const itemsForKot =
+                      receiptKotItems.length > 0
+                        ? receiptKotItems
+                        : (receipt.bill_items ?? []);
+                    setReceiptKotItems([]);
                     printKot({
                       bill: receipt,
-                      items:
-                        receiptKotItems.length > 0
-                          ? receiptKotItems
-                          : (receipt.bill_items ?? []),
+                      items: itemsForKot,
                       shop,
                       kotNote,
-                    })
-                  }
+                      tokenNo,
+                    });
+                  }}
                   className="py-3 px-3 rounded-xl bg-amber-500 text-slate-950 text-sm font-semibold hover:bg-amber-600 transition-colors inline-flex items-center justify-center gap-2"
                 >
                   <UtensilsCrossed className="w-4 h-4" /> KOT Only
@@ -1049,6 +1116,7 @@ export default function Billing({
                 setKotNote('');
                 setReceiptNotes('');
                 setReceiptKotItems([]);
+                setReceiptKotTokens([]);
                 setReceipt(null);
               }}
               className="w-full py-3 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors"
@@ -2046,14 +2114,19 @@ export default function Billing({
                 {hasPreviouslySentKot && (
                   <div className="flex items-center justify-between text-[11px] px-1">
                     <span className="text-slate-500">
+                      {cartKotTokens.length > 0 && (
+                        <strong className="text-slate-700 mr-1.5">
+                          Tokens: {cartKotTokens.join(', ')} ·
+                        </strong>
+                      )}
                       {pendingKotQty > 0
-                        ? `KOT will print only ${pendingKotQty} latest item${pendingKotQty === 1 ? '' : 's'}.`
-                        : 'All items in cart already sent to KOT.'}
+                        ? `Next KOT: ${pendingKotQty} item${pendingKotQty === 1 ? '' : 's'}.`
+                        : 'All sent to KOT.'}
                     </span>
                     <button
                       type="button"
                       onClick={() => void handlePrintKotOnly(true)}
-                      className="text-amber-700 hover:text-amber-800 font-medium underline"
+                      className="text-amber-700 hover:text-amber-800 font-medium underline shrink-0"
                     >
                       Reprint Full KOT
                     </button>
