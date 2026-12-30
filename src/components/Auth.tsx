@@ -1,9 +1,11 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   BarChart3,
   CheckCircle2,
+  Download,
+  ExternalLink,
   Eye,
   EyeOff,
   FileSpreadsheet,
@@ -13,6 +15,7 @@ import {
   Lock,
   Mail,
   MapPin,
+  Monitor,
   Phone,
   Printer,
   Receipt,
@@ -20,12 +23,19 @@ import {
   Shirt,
   ShoppingBag,
   ShoppingCart,
+  Smartphone,
   Sparkles,
   Store,
+  TabletSmartphone,
   UtensilsCrossed,
 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
-import type { ShopType } from '@/lib/types';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import type { AppDownload, AppDownloadPlatform, ShopType } from '@/lib/types';
+import {
+  DEFAULT_APP_DOWNLOADS,
+  sanitizeDownloadUrl,
+  sortAppDownloads,
+} from '@/lib/app-downloads';
 import { getShopPreset, SHOP_TYPE_LIST } from '@/lib/shop-presets';
 import LegalDialog, { type LegalTab } from '@/components/LegalDialog';
 import { PRIVACY_VERSION, TERMS_VERSION } from '@/lib/terms';
@@ -114,6 +124,24 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [downloads, setDownloads] = useState<AppDownload[]>(DEFAULT_APP_DOWNLOADS);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let active = true;
+    supabase
+      .from('app_downloads')
+      .select('id, platform, title, subtitle, download_url, version, file_size, release_notes, is_active, sort_order, updated_at')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true })
+      .then(({ data, error: fetchErr }) => {
+        if (!active || fetchErr || !data || data.length === 0) return;
+        setDownloads(sortAppDownloads(data as AppDownload[]));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const formId = useId();
   const preset = getShopPreset(shopType);
@@ -311,6 +339,10 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
               </a>
               <a href="#industries" className="hover:text-white transition-colors">
                 Industries
+              </a>
+              <a href="#downloads" className="inline-flex items-center gap-1 hover:text-white transition-colors">
+                <Download className="w-3.5 h-3.5 text-emerald-400" />
+                Downloads
               </a>
               <a href="#faq" className="hover:text-white transition-colors">
                 FAQ
@@ -1062,6 +1094,89 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
     </div>
       </section >
 
+    {/* App Downloads Section (populated from public.app_downloads table) */ }
+    < section id = "downloads" className = "max-w-7xl mx-auto w-full px-4 sm:px-6 pt-12 sm:pt-16" >
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
+              Multi-Platform Apps
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900 mt-1">
+              Download Business Buddy for Android, Desktop &amp; iOS
+            </h2>
+          </div>
+          <p className="text-xs text-slate-500 max-w-md">
+            Install the native app on your phone, tablet, or counter computer for thermal printing and fast offline-ready workflows.
+          </p>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50/70 text-slate-500 text-xs uppercase tracking-wide">
+                  <th className="text-left px-5 py-3.5 font-semibold">Platform</th>
+                  <th className="text-left px-5 py-3.5 font-semibold">Version &amp; Size</th>
+                  <th className="text-left px-5 py-3.5 font-semibold">Highlights</th>
+                  <th className="text-right px-5 py-3.5 font-semibold">Download</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {downloads.map((item) => {
+                  const safeUrl = sanitizeDownloadUrl(item.download_url);
+                  return (
+                    <tr key={item.platform} className="hover:bg-slate-50/60 transition-colors">
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                            <DownloadPlatformIcon platform={item.platform} />
+                          </div>
+                          <div>
+                            <p className="font-semibold text-slate-900">{item.title}</p>
+                            <p className="text-xs text-slate-500">
+                              {item.subtitle || item.platform.toUpperCase()}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-5 py-4 text-xs text-slate-600 whitespace-nowrap">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-semibold">
+                          {item.version || 'Latest'}
+                        </span>
+                        {item.file_size && (
+                          <span className="ml-2 text-slate-500">{item.file_size}</span>
+                        )}
+                      </td>
+                      <td className="px-5 py-4 text-xs text-slate-600 max-w-md">
+                        {item.release_notes || 'Official Business Buddy POS installer.'}
+                      </td>
+                      <td className="px-5 py-4 text-right whitespace-nowrap">
+                        {safeUrl ? (
+                          <a
+                            href={safeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors shadow-sm"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Download</span>
+                            <ExternalLink className="w-3 h-3 opacity-80" />
+                          </a>
+                        ) : (
+                          <span className="inline-flex items-center px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-medium">
+                            Coming Soon
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section >
+
     {/* FAQ Section (matches JSON-LD FAQPage schema for rich search snippets) */ }
     < section id = "faq" className = "max-w-7xl mx-auto w-full px-4 sm:px-6 py-12 sm:py-16" >
         <div className="max-w-2xl mb-8">
@@ -1129,6 +1244,9 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
           <span>&copy; 2026 BB.com &mdash; All rights reserved by BB.com since 2026.</span>
         </div>
         <div className="flex flex-wrap items-center gap-4">
+          <a href="#downloads" className="text-slate-400 hover:text-white transition-colors">
+            Download Apps
+          </a>
           <a href="/pos-software" className="text-slate-400 hover:text-white transition-colors">
             POS Software
           </a>
@@ -1177,4 +1295,10 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
     />
     </div >
   );
+}
+
+function DownloadPlatformIcon({ platform }: { platform: AppDownloadPlatform }) {
+  if (platform === 'android') return <Smartphone className="w-5 h-5" />;
+  if (platform === 'desktop') return <Monitor className="w-5 h-5" />;
+  return <TabletSmartphone className="w-5 h-5" />;
 }

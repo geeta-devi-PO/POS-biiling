@@ -198,3 +198,20 @@ export interface DineInOrder {
   created_at: string;
   updated_at: string;
 }
+
+export type AppDownloadPlatform = 'android' | 'desktop' | 'ios';
+
+export interface AppDownload {
+  id: string;
+  platform: AppDownloadPlatform;
+  title: string;
+  subtitle: string | null;
+  download_url: string | null;
+  version: string | null;
+  file_size: string | null;
+  release_notes: string | null;
+  is_active: boolean;
+  sort_order: number;
+  updated_at: string;
+  updated_by?: string | null;
+}

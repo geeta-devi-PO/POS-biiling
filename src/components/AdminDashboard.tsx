@@ -4,13 +4,18 @@ import {
   Ban,
   CheckCircle2,
   Clock,
+  Download,
+  ExternalLink,
   FileEdit,
   LogOut,
+  Monitor,
   PauseCircle,
   RefreshCw,
   Search,
   ShieldCheck,
+  Smartphone,
   Store,
+  TabletSmartphone,
   Trash2,
   X,
   XCircle,
@@ -20,10 +25,18 @@ import type {
   AdminChangeRequest,
   AdminDpdpRequest,
   AdminShopSummary,
+  AppDownload,
+  AppDownloadPlatform,
   ChangeRequestStatus,
   DpdpRequestStatus,
   ShopStatus,
 } from '@/lib/types';
+import {
+  DEFAULT_APP_DOWNLOADS,
+  PLATFORM_ORDER,
+  sanitizeDownloadUrl,
+  sortAppDownloads,
+} from '@/lib/app-downloads';
 import { getShopPreset } from '@/lib/shop-presets';
 
 interface AdminDashboardProps {
@@ -32,7 +45,7 @@ interface AdminDashboardProps {
   onSignOut: () => Promise<void>;
 }
 
-type AdminTab = 'shops' | 'requests' | 'dpdp';
+type AdminTab = 'shops' | 'requests' | 'dpdp' | 'downloads';
 type StatusFilter = 'all' | ShopStatus;
 type RequestFilter = 'pending' | 'all' | ChangeRequestStatus;
 type DpdpFilter = 'open' | 'all' | DpdpRequestStatus;
@@ -72,6 +85,16 @@ export default function AdminDashboard({
     status: 'in_review' | 'resolved';
   } | null>(null);
   const [dpdpNote, setDpdpNote] = useState('');
+  const [appDownloads, setAppDownloads] = useState<AppDownload[]>(DEFAULT_APP_DOWNLOADS);
+  const [downloadsError, setDownloadsError] = useState<string | null>(null);
+  const [downloadModal, setDownloadModal] = useState<AppDownload | null>(null);
+  const [dlTitle, setDlTitle] = useState('');
+  const [dlSubtitle, setDlSubtitle] = useState('');
+  const [dlUrl, setDlUrl] = useState('');
+  const [dlVersion, setDlVersion] = useState('');
+  const [dlFileSize, setDlFileSize] = useState('');
+  const [dlNotes, setDlNotes] = useState('');
+  const [dlActive, setDlActive] = useState(true);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -80,10 +103,12 @@ export default function AdminDashboard({
     setError(null);
     setRequestsError(null);
     setDpdpError(null);
-    const [shopsRes, reqRes, dpdpRes] = await Promise.all([
+    setDownloadsError(null);
+    const [shopsRes, reqRes, dpdpRes, dlRes] = await Promise.all([
       supabase.rpc('admin_list_shops'),
       supabase.rpc('admin_list_change_requests'),
       supabase.rpc('admin_list_dpdp_requests'),
+      supabase.from('app_downloads').select('*').order('sort_order', { ascending: true }),
     ]);
     if (shopsRes.error) {
       setError(shopsRes.error.message);
@@ -99,6 +124,16 @@ export default function AdminDashboard({
       setDpdpError(dpdpRes.error.message);
     } else {
       setDpdpRequests((dpdpRes.data ?? []) as AdminDpdpRequest[]);
+    }
+    if (dlRes.error) {
+      setDownloadsError(dlRes.error.message);
+    } else {
+      const existing = (dlRes.data ?? []) as AppDownload[];
+      const byPlatform = new Map(existing.map((row) => [row.platform, row]));
+      const merged = PLATFORM_ORDER.map(
+        (p) => byPlatform.get(p) ?? DEFAULT_APP_DOWNLOADS.find((d) => d.platform === p)!
+      );
+      setAppDownloads(sortAppDownloads(merged));
     }
     setLoading(false);
   }, []);
@@ -280,6 +315,55 @@ export default function AdminDashboard({
     await loadShops();
   }
 
+  function openDownloadDialog(item: AppDownload) {
+    setDownloadModal(item);
+    setDlTitle(item.title);
+    setDlSubtitle(item.subtitle ?? '');
+    setDlUrl(item.download_url ?? '');
+    setDlVersion(item.version ?? '');
+    setDlFileSize(item.file_size ?? '');
+    setDlNotes(item.release_notes ?? '');
+    setDlActive(item.is_active);
+    setActionError(null);
+  }
+
+  async function handleSaveDownload() {
+    if (!downloadModal) return;
+    const rawUrl = dlUrl.trim();
+    const cleanUrl = rawUrl ? sanitizeDownloadUrl(rawUrl) : null;
+    if (rawUrl && !cleanUrl) {
+      setActionError('Please enter a valid https://, http://, or site-relative (/...) URL.');
+      return;
+    }
+    if (!dlTitle.trim()) {
+      setActionError('App title cannot be empty.');
+      return;
+    }
+    setActionBusy(true);
+    setActionError(null);
+    const { error: upsertErr } = await supabase.from('app_downloads').upsert(
+      {
+        platform: downloadModal.platform,
+        title: dlTitle.trim(),
+        subtitle: dlSubtitle.trim() || null,
+        download_url: cleanUrl,
+        version: dlVersion.trim() || null,
+        file_size: dlFileSize.trim() || null,
+        release_notes: dlNotes.trim() || null,
+        is_active: dlActive,
+        sort_order: PLATFORM_ORDER.indexOf(downloadModal.platform) + 1,
+      },
+      { onConflict: 'platform' }
+    );
+    setActionBusy(false);
+    if (upsertErr) {
+      setActionError(upsertErr.message);
+      return;
+    }
+    setDownloadModal(null);
+    await loadShops();
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <header className="bg-slate-950 text-white border-b border-slate-800 sticky top-0 z-40">
@@ -386,8 +470,20 @@ export default function AdminDashboard({
               {openDpdpCount}
             </span>
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('downloads')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${activeTab === 'downloads'
+                ? 'bg-slate-900 text-white'
+                : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-400'
+              }`}
+          >
+            <Download className="w-3.5 h-3.5" />
+            App Downloads ({appDownloads.filter((d) => Boolean(sanitizeDownloadUrl(d.download_url))).length}/3)
+          </button>
         </div>
 
+        {activeTab !== 'downloads' && (
         <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -459,6 +555,14 @@ export default function AdminDashboard({
             </div>
           )}
         </div>
+        )}
+
+        {activeTab === 'downloads' && downloadsError && (
+          <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+            Could not load <code className="font-mono">public.app_downloads</code> ({downloadsError}). Run migration{' '}
+            <code className="font-mono">supabase/migrations/20261231010000_app_downloads_table.sql</code> in Supabase SQL Editor first.
+          </div>
+        )}
 
         {activeTab === 'shops' && error && (
           <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm">
@@ -734,6 +838,99 @@ export default function AdminDashboard({
                         </td>
                       </tr>
                     ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : activeTab === 'downloads' ? (
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="font-semibold text-slate-900 text-sm">
+                  Website App Download URLs (<code className="font-mono text-xs">public.app_downloads</code>)
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Configure the Android, Desktop, and iOS download links shown publicly on your website landing page.
+                </p>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-100 text-slate-400 text-xs uppercase tracking-wide">
+                    <th className="text-left px-5 py-3 font-medium">Platform</th>
+                    <th className="text-left px-5 py-3 font-medium">Version &amp; Size</th>
+                    <th className="text-left px-5 py-3 font-medium">Download URL</th>
+                    <th className="text-left px-5 py-3 font-medium">Visibility</th>
+                    <th className="text-right px-5 py-3 font-medium">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {appDownloads.map((item) => {
+                    const safeUrl = sanitizeDownloadUrl(item.download_url);
+                    return (
+                      <tr key={item.platform} className="hover:bg-slate-50/60 align-top">
+                        <td className="px-5 py-4">
+                          <div className="flex items-start gap-3">
+                            <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                              <PlatformIcon platform={item.platform} />
+                            </div>
+                            <div>
+                              <p className="font-semibold text-slate-900">{item.title}</p>
+                              <p className="text-xs text-slate-500">{item.subtitle || item.platform}</p>
+                              {item.release_notes && (
+                                <p className="text-[11px] text-slate-400 mt-1 max-w-xs">
+                                  {item.release_notes}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-5 py-4 text-xs text-slate-700">
+                          <p className="font-semibold text-slate-900">{item.version || '—'}</p>
+                          <p className="text-slate-500 mt-0.5">{item.file_size || 'Size not set'}</p>
+                        </td>
+                        <td className="px-5 py-4 text-xs">
+                          {safeUrl ? (
+                            <a
+                              href={safeUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 text-emerald-700 hover:underline break-all max-w-sm"
+                            >
+                              <span>{safeUrl}</span>
+                              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                            </a>
+                          ) : (
+                            <span className="text-amber-600 font-medium">No download URL set</span>
+                          )}
+                          <p className="text-[11px] text-slate-400 mt-1">
+                            Updated {new Date(item.updated_at).toLocaleDateString('en-IN')}
+                          </p>
+                        </td>
+                        <td className="px-5 py-4">
+                          {item.is_active ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium">
+                              <CheckCircle2 className="w-3 h-3" /> Visible on website
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-xs font-medium">
+                              Hidden
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-5 py-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openDownloadDialog(item)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800"
+                          >
+                            <FileEdit className="w-3.5 h-3.5" /> Edit URL
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1141,8 +1338,145 @@ export default function AdminDashboard({
           </div>
         </div>
       )}
+
+      {downloadModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
+          <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl overflow-hidden">
+            <div className="flex items-center justify-between p-5 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center">
+                  <PlatformIcon platform={downloadModal.platform} />
+                </div>
+                <div>
+                  <h2 className="font-semibold text-slate-900 text-sm">
+                    Edit {downloadModal.platform.toUpperCase()} Download URL
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Saved in <code className="font-mono">public.app_downloads</code>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDownloadModal(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3.5 max-h-[80vh] overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="block text-xs font-medium text-slate-500 mb-1">Display Title</span>
+                  <input
+                    value={dlTitle}
+                    onChange={(e) => setDlTitle(e.target.value)}
+                    placeholder="Android App"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-xs font-medium text-slate-500 mb-1">Subtitle / Format</span>
+                  <input
+                    value={dlSubtitle}
+                    onChange={(e) => setDlSubtitle(e.target.value)}
+                    placeholder="APK / Play Store"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                  />
+                </label>
+              </div>
+              <label className="block">
+                <span className="block text-xs font-medium text-slate-500 mb-1">Download URL</span>
+                <input
+                  type="url"
+                  value={dlUrl}
+                  onChange={(e) => {
+                    setDlUrl(e.target.value);
+                    if (actionError) setActionError(null);
+                  }}
+                  placeholder="https://example.com/downloads/business-buddy.apk"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                />
+                <span className="block text-[11px] text-slate-400 mt-1">
+                  Supports <code className="font-mono">https://</code>, <code className="font-mono">http://</code>, or root-relative paths like{' '}
+                  <code className="font-mono">/downloads/app.apk</code>. Leave blank to show Coming Soon.
+                </span>
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="block text-xs font-medium text-slate-500 mb-1">Version</span>
+                  <input
+                    value={dlVersion}
+                    onChange={(e) => setDlVersion(e.target.value)}
+                    placeholder="v1.0.0"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-xs font-medium text-slate-500 mb-1">File Size</span>
+                  <input
+                    value={dlFileSize}
+                    onChange={(e) => setDlFileSize(e.target.value)}
+                    placeholder="4.9 MB"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                  />
+                </label>
+              </div>
+              <label className="block">
+                <span className="block text-xs font-medium text-slate-500 mb-1">Release Notes</span>
+                <textarea
+                  rows={2}
+                  value={dlNotes}
+                  onChange={(e) => setDlNotes(e.target.value)}
+                  placeholder="Key highlights or system requirements"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                />
+              </label>
+              <label className="flex items-center gap-2.5 pt-1 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={dlActive}
+                  onChange={(e) => setDlActive(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span className="text-xs font-medium text-slate-700">
+                  Show this platform on the public website download table
+                </span>
+              </label>
+              {actionError && (
+                <div className="p-3 rounded-lg bg-red-50 text-red-600 text-xs">
+                  {actionError}
+                </div>
+              )}
+              <div className="flex gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setDownloadModal(null)}
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => void handleSaveDownload()}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {actionBusy ? 'Saving...' : 'Save Download'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+function PlatformIcon({ platform }: { platform: AppDownloadPlatform }) {
+  if (platform === 'android') return <Smartphone className="w-4 h-4" />;
+  if (platform === 'desktop') return <Monitor className="w-4 h-4" />;
+  return <TabletSmartphone className="w-4 h-4" />;
 }
 
 function RequestStatusBadge({ status }: { status: ChangeRequestStatus }) {
