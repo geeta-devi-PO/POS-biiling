@@ -1689,52 +1689,81 @@ export default function Billing({
                   </form>
                 </div>
                 ) : (
-                <>
-                  <div className="flex gap-2 mb-3 overflow-x-auto pb-1">
-                    {categories.map((c) => (
-                      <button
-                        key={c}
-                        onClick={() => {
-                          setCategory(c);
-                          setSubCategory('All');
-                        }}
-                        className={`px-4 py-1.5 rounded-full text-sm whitespace-nowrap transition-colors ${category === c
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-400'
-                          }`}
-                      >
-                        {c}
-                      </button>
-                    ))}
-                  </div>
-
-                  {subCategories.length > 0 && (
-                    <div className="flex gap-1.5 mb-4 overflow-x-auto pb-1">
-                      {subCategories.map((sc) => (
-                        <button
-                          key={sc}
-                          onClick={() => setSubCategory(sc)}
-                          className={`px-3 py-1 rounded-full text-xs whitespace-nowrap transition-colors ${subCategory === sc
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-white border border-slate-200 text-slate-500 hover:border-slate-400'
+                <div className="grid grid-cols-1 md:grid-cols-[176px_1fr] gap-4 items-start">
+                  {/* Left Categories Menu */}
+                  <nav
+                    aria-label="Product categories"
+                    className="bg-white rounded-2xl border border-slate-200 p-2 md:sticky md:top-20 max-h-[calc(100vh-8rem)] overflow-y-auto"
+                  >
+                    <p className="px-2.5 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                      Categories
+                    </p>
+                    <div className="flex flex-row md:flex-col flex-wrap md:flex-nowrap gap-1">
+                      {categories.map((c) => {
+                        const count =
+                          c === 'All'
+                            ? products.length
+                            : products.filter((p) => p.category === c).length;
+                        const active = category === c;
+                        return (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() => {
+                              setCategory(c);
+                              setSubCategory('All');
+                            }}
+                            className={`md:w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium text-left transition-colors ${
+                              active
+                                ? 'bg-slate-900 text-white shadow-sm'
+                                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                             }`}
-                        >
-                          {sc}
-                        </button>
-                      ))}
+                          >
+                            <span className="truncate">{c}</span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
+                                active
+                                  ? 'bg-emerald-500 text-slate-950'
+                                  : 'bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              {count}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
-                  )}
+                  </nav>
 
-                  {filtered.length === 0 ? (
-                    <div className="text-center py-16 text-slate-400">
-                      <p>
-                        {products.length === 0
-                          ? 'No products in your inventory yet. Add products in the Inventory tab to start billing.'
-                          : 'No products match your search.'}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+                  {/* Sub-categories + Products Grid */}
+                  <div className="min-w-0">
+                    {subCategories.length > 0 && (
+                      <div className="flex gap-1.5 mb-3 overflow-x-auto pb-1">
+                        {subCategories.map((sc) => (
+                          <button
+                            key={sc}
+                            onClick={() => setSubCategory(sc)}
+                            className={`px-3 py-1 rounded-full text-xs whitespace-nowrap transition-colors ${subCategory === sc
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-white border border-slate-200 text-slate-500 hover:border-slate-400'
+                              }`}
+                          >
+                            {sc}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {filtered.length === 0 ? (
+                      <div className="bg-white rounded-2xl border border-slate-200 text-center py-16 text-slate-400">
+                        <p>
+                          {products.length === 0
+                            ? 'No products in your inventory yet. Add products in the Inventory tab to start billing.'
+                            : 'No products match your search.'}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 xl:grid-cols-3 gap-3">
                       {productGroups.map((group) => {
                         if (group.variants.length === 1) {
                           const p = group.variants[0];
@@ -1880,7 +1909,8 @@ export default function Billing({
                       })}
                     </div>
                   )}
-                </>
+                  </div>
+                </div>
           )}
               </div>
 
