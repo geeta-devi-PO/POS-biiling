@@ -105,6 +105,7 @@ export interface CartLine {
   discountPct?: number;
   quantity: number;
   maxStock: number | null;
+  kotSentQty?: number;
 }
 
 export interface Shop {

@@ -8,3 +8,4 @@
 
 ALTER TABLE public.shops
   ADD COLUMN IF NOT EXISTS pos_bill_config jsonb;
+

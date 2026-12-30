@@ -24,6 +24,7 @@ import type { Bill, CartLine, DineInOrder, Product } from '@/lib/types';
 import { useShop, formatMoney } from '@/lib/shop-context';
 import { printKot, printReceipt } from '@/lib/print-receipt';
 import { checkout, type CheckoutPayload } from '@/lib/db';
+import { saveBillCustomerNote } from '@/lib/pos-bill-config';
 import {
   closeTableOrder,
   getDineInTableLabels,
@@ -128,9 +129,14 @@ export default function Billing({
   const [billLastEdited, setBillLastEdited] = useState<'offer' | 'discount' | null>(null);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [customerNotes, setCustomerNotes] = useState('');
+  const [receiptNotes, setReceiptNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<Bill | null>(null);
+  const [receiptKotItems, setReceiptKotItems] = useState<
+    { product_name: string; quantity: number }[]
+  >([]);
   const kotAllowed = Boolean(shop?.kot_enabled);
   const [includeKot, setIncludeKot] = useState<boolean>(kotAllowed);
   const [kotNote, setKotNote] = useState('');
@@ -422,7 +428,12 @@ export default function Billing({
           if (l.id !== lineId) return l;
           const next = l.quantity + delta;
           if (l.maxStock !== null && next > l.maxStock) return l;
-          return { ...l, quantity: next };
+          const sent = l.kotSentQty ?? 0;
+          return {
+            ...l,
+            quantity: next,
+            kotSentQty: next < sent ? Math.max(0, next) : sent,
+          };
         })
         .filter((l) => l.quantity > 0)
     );
@@ -431,6 +442,32 @@ export default function Billing({
   function removeLine(lineId: string) {
     setCart((prev) => prev.filter((l) => l.id !== lineId));
   }
+
+  const pendingKotItems = useMemo(
+    () =>
+      cart
+        .map((l) => {
+          const sent = Math.max(0, l.kotSentQty ?? 0);
+          const delta = Math.max(0, l.quantity - sent);
+          if (delta <= 0) return null;
+          return {
+            product_name: l.unitLabel ? `${l.name} (${l.unitLabel})` : l.name,
+            quantity: delta,
+          };
+        })
+        .filter((item): item is { product_name: string; quantity: number } => item !== null),
+    [cart]
+  );
+
+  const pendingKotQty = useMemo(
+    () => pendingKotItems.reduce((sum, item) => sum + item.quantity, 0),
+    [pendingKotItems]
+  );
+
+  const hasPreviouslySentKot = useMemo(
+    () => cart.some((l) => (l.kotSentQty ?? 0) > 0),
+    [cart]
+  );
 
   const orderByTable = useMemo(() => {
     const map = new Map<string, DineInOrder>();
@@ -518,6 +555,12 @@ export default function Billing({
     setError(null);
     setTableNotice(null);
     const noteText = kotNote.trim() || activeTable;
+    const latestKotItems = pendingKotItems;
+    const shouldPrint = alsoPrintKot && kotAllowed && latestKotItems.length > 0;
+    const nextCart = shouldPrint
+      ? cart.map((l) => ({ ...l, kotSentQty: l.quantity }))
+      : cart;
+
     const { order, error: saveErr } = await saveTableOrder({
       shopId: shop.id,
       tableLabel: activeTable,
@@ -525,28 +568,80 @@ export default function Billing({
       customerName,
       customerPhone,
       note: noteText,
-      items: cart,
+      items: nextCart,
     });
     setSavingTable(false);
     if (saveErr) {
       setError(saveErr);
       return;
     }
+    setCart(nextCart);
     setOpenTableOrders((prev) => [
       order,
       ...prev.filter((o) => o.table_label !== activeTable),
     ]);
-    setTableNotice(`Saved order for ${activeTable}.`);
     if (alsoPrintKot && kotAllowed) {
-      printKot({
-        customerName,
-        kotNote: noteText,
-        items: cart.map((l) => ({
+      if (latestKotItems.length > 0) {
+        printKot({
+          customerName,
+          kotNote: noteText,
+          items: latestKotItems,
+          shop,
+        });
+        setTableNotice(
+          `Saved ${activeTable} & printed KOT for ${pendingKotQty} latest item${pendingKotQty === 1 ? '' : 's'}.`
+        );
+      } else {
+        setTableNotice(
+          `Saved ${activeTable}. All current items were already sent to KOT.`
+        );
+      }
+    } else {
+      setTableNotice(`Saved order for ${activeTable}.`);
+    }
+  }
+
+  async function handlePrintKotOnly(forceFull = false) {
+    if (cart.length === 0 || !kotAllowed) return;
+    const itemsToPrint = forceFull
+      ? cart.map((l) => ({
           product_name: l.unitLabel ? `${l.name} (${l.unitLabel})` : l.name,
           quantity: l.quantity,
-        })),
-        shop,
+        }))
+      : pendingKotItems;
+
+    if (itemsToPrint.length === 0) return;
+
+    printKot({
+      customerName,
+      kotNote: kotNote.trim() || activeTable || '',
+      items: itemsToPrint,
+      shop,
+    });
+
+    const stampedCart = cart.map((l) => ({ ...l, kotSentQty: l.quantity }));
+    setCart(stampedCart);
+
+    if (activeTable && shop?.id) {
+      const noteText = kotNote.trim() || activeTable;
+      const { order } = await saveTableOrder({
+        shopId: shop.id,
+        tableLabel: activeTable,
+        guestCount,
+        customerName,
+        customerPhone,
+        note: noteText,
+        items: stampedCart,
       });
+      setOpenTableOrders((prev) => [
+        order,
+        ...prev.filter((o) => o.table_label !== activeTable),
+      ]);
+      setTableNotice(
+        forceFull
+          ? `Reprinted full KOT for ${activeTable}.`
+          : `Printed KOT for latest ${itemsToPrint.reduce((s, i) => s + i.quantity, 0)} item(s).`
+      );
     }
   }
 
@@ -587,6 +682,11 @@ export default function Billing({
         currencySymbol: shop?.currency_symbol ?? '₹',
       };
       const bill = await checkout(cart, payload);
+      setReceiptKotItems(pendingKotItems);
+      if (customerNotes.trim()) {
+        saveBillCustomerNote(bill.bill_number, customerNotes);
+      }
+      setReceiptNotes(customerNotes.trim());
       if (settledTable && shop?.id) {
         await closeTableOrder(shop.id, settledTable, 'settled');
         setOpenTableOrders((prev) => prev.filter((o) => o.table_label !== settledTable));
@@ -599,6 +699,7 @@ export default function Billing({
       setBillLastEdited(null);
       setCustomerName('');
       setCustomerPhone('');
+      setCustomerNotes('');
       setPaymentMethod('Cash');
       setLastVoiceLineIds([]);
       setTableNotice(null);
@@ -911,8 +1012,10 @@ export default function Billing({
                     bill: receipt,
                     items: receipt.bill_items ?? [],
                     shop,
-                    includeKot: kotAllowed && includeKot,
+                    includeKot: kotAllowed && includeKot && receiptKotItems.length > 0,
                     kotNote,
+                    kotItems: receiptKotItems,
+                    customerNotes: receiptNotes,
                   })
                 }
                 className="flex-1 py-3 px-3 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition-colors inline-flex items-center justify-center gap-2"
@@ -926,7 +1029,10 @@ export default function Billing({
                   onClick={() =>
                     printKot({
                       bill: receipt,
-                      items: receipt.bill_items ?? [],
+                      items:
+                        receiptKotItems.length > 0
+                          ? receiptKotItems
+                          : (receipt.bill_items ?? []),
                       shop,
                       kotNote,
                     })
@@ -941,6 +1047,8 @@ export default function Billing({
               type="button"
               onClick={() => {
                 setKotNote('');
+                setReceiptNotes('');
+                setReceiptKotItems([]);
                 setReceipt(null);
               }}
               className="w-full py-3 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors"
@@ -1721,13 +1829,28 @@ export default function Billing({
             </div>
           ) : (
             <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
-              {cart.map((l) => (
+              {cart.map((l) => {
+                const sentQty = Math.max(0, l.kotSentQty ?? 0);
+                const newForKot = Math.max(0, l.quantity - sentQty);
+                return (
                 <div key={l.id} className="p-4 flex items-center gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-slate-900 truncate">
-                      {l.name}
-                      {l.unitLabel ? ` (${l.unitLabel})` : ''}
-                    </p>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <p className="text-sm font-medium text-slate-900 truncate">
+                        {l.name}
+                        {l.unitLabel ? ` (${l.unitLabel})` : ''}
+                      </p>
+                      {kotAllowed && hasPreviouslySentKot && newForKot > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">
+                          +{newForKot} KOT
+                        </span>
+                      )}
+                      {kotAllowed && sentQty > 0 && newForKot === 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-medium">
+                          KOT sent
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-slate-400">
                       {formatMoney(l.price, shop)} each
                       {l.originalPrice && l.discountPct ? (
@@ -1765,7 +1888,8 @@ export default function Billing({
                     </button>
                   </div>
                 </div>
-              ))}
+              );
+              })}
             </div>
           )}
 
@@ -1784,6 +1908,12 @@ export default function Billing({
                 className="px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"
               />
             </div>
+            <input
+              value={customerNotes}
+              onChange={(e) => setCustomerNotes(e.target.value)}
+              placeholder="Customer notes on bill (optional)"
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+            />
             <div className="grid grid-cols-3 gap-2">
               <label className="block">
                 <span className="block text-[11px] text-slate-400 mb-1">Offer price</span>
@@ -1890,31 +2020,45 @@ export default function Billing({
             )}
 
             {kotAllowed && (
-              <div className="grid grid-cols-[1fr_auto] gap-2">
-                <input
-                  value={kotNote}
-                  onChange={(e) => setKotNote(e.target.value)}
-                  placeholder="Table / KOT note (optional)"
-                  className="px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                />
-                <button
-                  type="button"
-                  disabled={cart.length === 0}
-                  onClick={() =>
-                    printKot({
-                      customerName,
-                      kotNote,
-                      items: cart.map((l) => ({
-                        product_name: l.unitLabel ? `${l.name} (${l.unitLabel})` : l.name,
-                        quantity: l.quantity,
-                      })),
-                      shop,
-                    })
-                  }
-                  className="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-semibold hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
-                >
-                  <UtensilsCrossed className="w-3.5 h-3.5" /> Print KOT
-                </button>
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-[1fr_auto] gap-2">
+                  <input
+                    value={kotNote}
+                    onChange={(e) => setKotNote(e.target.value)}
+                    placeholder="Table / KOT note (optional)"
+                    className="px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                  />
+                  <button
+                    type="button"
+                    disabled={cart.length === 0 || pendingKotQty === 0}
+                    onClick={() => void handlePrintKotOnly(false)}
+                    className="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-semibold hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+                    title={
+                      pendingKotQty > 0
+                        ? 'Print KOT for latest unsent items'
+                        : 'All current items already sent to KOT'
+                    }
+                  >
+                    <UtensilsCrossed className="w-3.5 h-3.5" />
+                    {pendingKotQty > 0 ? `Print KOT (${pendingKotQty})` : 'KOT Sent'}
+                  </button>
+                </div>
+                {hasPreviouslySentKot && (
+                  <div className="flex items-center justify-between text-[11px] px-1">
+                    <span className="text-slate-500">
+                      {pendingKotQty > 0
+                        ? `KOT will print only ${pendingKotQty} latest item${pendingKotQty === 1 ? '' : 's'}.`
+                        : 'All items in cart already sent to KOT.'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handlePrintKotOnly(true)}
+                      className="text-amber-700 hover:text-amber-800 font-medium underline"
+                    >
+                      Reprint Full KOT
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1937,7 +2081,8 @@ export default function Billing({
                       disabled={cart.length === 0 || savingTable || submitting}
                       className="py-2.5 px-3 rounded-xl bg-amber-500 text-slate-950 text-xs font-semibold hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors inline-flex items-center justify-center gap-1.5"
                     >
-                      <UtensilsCrossed className="w-3.5 h-3.5" /> Save &amp; KOT
+                      <UtensilsCrossed className="w-3.5 h-3.5" />
+                      {pendingKotQty > 0 ? `Save & KOT (${pendingKotQty})` : 'Save Table'}
                     </button>
                   ) : (
                     <button

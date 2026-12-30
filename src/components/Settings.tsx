@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { formatMoney, useShop } from '@/lib/shop-context';
 import { supabase } from '@/lib/supabase';
-import type { DpdpRequest, DpdpRequestType, ShopChangeRequest } from '@/lib/types';
+import type { DpdpRequest, DpdpRequestType, PosBillConfig, ShopChangeRequest } from '@/lib/types';
 import { getShopPreset, normalizeShopType } from '@/lib/shop-presets';
 import LegalDialog, { type LegalTab } from '@/components/LegalDialog';
 import { GRIEVANCE_CONTACT, PRIVACY_VERSION, TERMS_VERSION } from '@/lib/terms';
@@ -27,6 +27,7 @@ import {
   setPosFontSize,
   type PosFontSize,
 } from '@/lib/print-receipt';
+import { resolvePosBillConfig } from '@/lib/pos-bill-config';
 import { generateBillNumber } from '@/lib/utils';
 
 const CURRENCY_PRESETS: { code: string; symbol: string; label: string }[] = [
@@ -52,6 +53,9 @@ export default function Settings() {
   const [kotEnabled, setKotEnabled] = useState(Boolean(shop?.kot_enabled));
   const [dineInEnabled, setDineInEnabled] = useState(Boolean(shop?.dine_in_enabled));
   const [dineInTables, setDineInTables] = useState(String(shop?.dine_in_tables ?? 8));
+  const [billConfig, setBillConfig] = useState<PosBillConfig>(() =>
+    resolvePosBillConfig(shop)
+  );
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -175,6 +179,7 @@ export default function Settings() {
     setKotEnabled(Boolean(shop.kot_enabled));
     setDineInEnabled(Boolean(shop.dine_in_enabled));
     setDineInTables(String(shop.dine_in_tables ?? 8));
+    setBillConfig(resolvePosBillConfig(shop));
     setPosFontSizeState(getPosFontSize(shop));
     void loadLatestRequest();
   }, [shop, loadLatestRequest]);
@@ -276,6 +281,7 @@ export default function Settings() {
       pos_font_size: posFontSize,
       dine_in_enabled: dineInEnabled,
       dine_in_tables: safeTables,
+      pos_bill_config: billConfig,
     });
     setSaving(false);
     if (err) setError(err);
@@ -817,6 +823,105 @@ export default function Settings() {
               </div>
             </div>
 
+            {/* POS Bill Fields & Custom Messages */}
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3.5">
+              <div>
+                <h4 className="text-xs font-semibold text-slate-900">
+                  Customize POS Bill Fields &amp; Footer Message
+                </h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Control every field printed on your 80mm POS receipt and customize footer messages.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Cashier Name on Bill
+                  </span>
+                  <input
+                    value={billConfig.cashier_name}
+                    onChange={(e) =>
+                      setBillConfig((prev) => ({ ...prev, cashier_name: e.target.value }))
+                    }
+                    placeholder="biller"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-500"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Footer Greeting Message
+                  </span>
+                  <input
+                    value={billConfig.footer_message}
+                    onChange={(e) =>
+                      setBillConfig((prev) => ({ ...prev, footer_message: e.target.value }))
+                    }
+                    placeholder="Thanks For Visiting !!"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-500"
+                  />
+                </label>
+              </div>
+
+              <label className="block">
+                <span className="block text-[11px] font-medium text-slate-600 mb-1">
+                  Below Footer Tagline / Message
+                </span>
+                <input
+                  value={billConfig.footer_tagline}
+                  onChange={(e) =>
+                    setBillConfig((prev) => ({ ...prev, footer_tagline: e.target.value }))
+                  }
+                  placeholder="#Eat healthy stay healthy#"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-emerald-500"
+                />
+              </label>
+
+              <div>
+                <p className="text-[11px] font-medium text-slate-600 mb-2">
+                  Show / Hide Receipt Fields
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {(
+                    [
+                      { key: 'show_address', label: 'Address' },
+                      { key: 'show_phone', label: 'Mobile (Mob :)' },
+                      { key: 'show_customer_name', label: 'Name Row' },
+                      { key: 'show_date_time', label: 'Date & Time' },
+                      { key: 'show_order_type', label: 'Dine In / Pickup' },
+                      { key: 'show_cashier', label: 'Cashier' },
+                      { key: 'show_bill_no', label: 'Bill No.' },
+                      { key: 'show_token_no', label: 'Token No.' },
+                      { key: 'show_total_qty', label: 'Total Qty' },
+                      { key: 'show_tax_discount', label: 'Tax & Discount' },
+                      { key: 'show_customer_notes', label: 'Customer Notes' },
+                      { key: 'show_gst', label: 'GSTIN' },
+                      { key: 'show_fssai', label: 'FSSAI NO' },
+                      { key: 'show_footer_message', label: 'Footer Messages' },
+                    ] as const
+                  ).map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-700 cursor-pointer hover:border-slate-300"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={billConfig[item.key]}
+                        onChange={(e) =>
+                          setBillConfig((prev) => ({
+                            ...prev,
+                            [item.key]: e.target.checked,
+                          }))
+                        }
+                        className="h-3.5 w-3.5 rounded accent-emerald-600 shrink-0"
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+
             <div className="pt-2 flex justify-end">
               <button
                 type="button"
@@ -1012,82 +1117,130 @@ export default function Settings() {
             <div className="rounded-xl bg-slate-100 p-4 flex justify-center">
               <div
                 style={{ fontSize: `${posFontSize}px` }}
-                className="w-full max-w-[280px] bg-white rounded-lg border border-slate-200 p-4 font-mono text-slate-800 shadow-sm space-y-2 leading-snug"
+                className="w-full max-w-[300px] bg-white rounded-lg border border-slate-200 p-4 font-sans text-slate-900 shadow-sm space-y-1.5 leading-snug"
               >
                 <div className="text-center space-y-0.5">
                   <p
-                    style={{ fontSize: `${posFontSize + 3}px` }}
-                    className="font-bold tracking-wide uppercase"
+                    style={{ fontSize: `${posFontSize + 2}px` }}
+                    className="font-bold"
                   >
                     {shopName || 'My Shop'}
                   </p>
-                  {address.trim() && (
-                    <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="text-slate-600">
+                  {billConfig.show_address && address.trim() && (
+                    <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="text-slate-700">
                       {address.trim()}
                     </p>
                   )}
-                  {phone.trim() && (
-                    <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="text-slate-600">
-                      Ph: {phone.trim()}
+                  {billConfig.show_phone && phone.trim() && (
+                    <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="text-slate-700">
+                      Mob :{phone.trim()}
                     </p>
                   )}
-                  {gstNumber.trim() && (
-                    <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="text-slate-700">
+                </div>
+
+                {billConfig.show_customer_name && (
+                  <div className="border-t border-slate-900 pt-1 text-[11px]">
+                    Name: Walk-in
+                  </div>
+                )}
+
+                <div
+                  style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }}
+                  className="border-t border-b border-slate-900 py-1.5 grid grid-cols-2 gap-2"
+                >
+                  <div>
+                    {billConfig.show_date_time && (
+                      <p>
+                        Date: 30/12/26
+                        <br />
+                        15:59
+                      </p>
+                    )}
+                    {billConfig.show_cashier && billConfig.cashier_name.trim() && (
+                      <p>Cashier: {billConfig.cashier_name}</p>
+                    )}
+                    {billConfig.show_token_no && (
+                      <p className="font-bold">Token No.: 10</p>
+                    )}
+                  </div>
+                  <div>
+                    {billConfig.show_order_type && (
+                      <p className="font-bold">
+                        {dineInEnabled ? 'Dine In: 6' : 'Pickup'}
+                      </p>
+                    )}
+                    {billConfig.show_bill_no && (
+                      <p>Bill No.: {generateBillNumber(0).split('-').pop()}</p>
+                    )}
+                  </div>
+                </div>
+
+                <div style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }}>
+                  <div className="grid grid-cols-[1fr_28px_46px_50px] border-b border-slate-900 pb-1">
+                    <span>Item</span>
+                    <span className="text-right">Qty.</span>
+                    <span className="text-right">Price</span>
+                    <span className="text-right">Amount</span>
+                  </div>
+                  <div className="grid grid-cols-[1fr_28px_46px_50px] py-1.5">
+                    <span className="pr-1">Sample Item</span>
+                    <span className="text-right">1</span>
+                    <span className="text-right">{sampleSubtotal.toFixed(2)}</span>
+                    <span className="text-right">{sampleSubtotal.toFixed(2)}</span>
+                  </div>
+                </div>
+
+                <div
+                  style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }}
+                  className="border-t border-slate-900 pt-1 space-y-0.5"
+                >
+                  <div className="flex justify-between">
+                    <span>{billConfig.show_total_qty ? 'Total Qty: 1' : ''}</span>
+                    <span>Sub Total {sampleSubtotal.toFixed(2)}</span>
+                  </div>
+                  {billConfig.show_tax_discount && previewRate > 0 && (
+                    <div className="flex justify-between text-slate-600">
+                      <span>Tax ({previewRate}%)</span>
+                      <span>{formatMoney(sampleTax, previewShop)}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="border-t border-b border-slate-900 py-1.5 text-center font-bold">
+                  Grand Total &nbsp;{formatMoney(sampleTotal, previewShop)}
+                </div>
+
+                {billConfig.show_customer_notes && (
+                  <div
+                    style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }}
+                    className="border-b border-slate-900 pb-1"
+                  >
+                    <span className="font-bold">Customer Notes:</span> Less spicy
+                  </div>
+                )}
+
+                <div className="text-center space-y-0.5 pt-0.5">
+                  {billConfig.show_gst && gstNumber.trim() && (
+                    <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="font-bold">
                       GSTIN: {gstNumber.trim()}
                     </p>
                   )}
-                  {fssaiNumber.trim() && (
-                    <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="text-slate-700">
-                      FSSAI: {fssaiNumber.trim()}
+                  {billConfig.show_fssai && fssaiNumber.trim() && (
+                    <p style={{ fontSize: `${posFontSize}px` }} className="font-bold">
+                      FSSAI NO {fssaiNumber.trim()}
                     </p>
                   )}
-                  <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="text-slate-400 pt-1">
-                    Billing &amp; Inventory
-                  </p>
+                  {billConfig.show_footer_message && billConfig.footer_message.trim() && (
+                    <p style={{ fontSize: `${posFontSize}px` }} className="font-bold">
+                      {billConfig.footer_message}
+                    </p>
+                  )}
+                  {billConfig.show_footer_message && billConfig.footer_tagline.trim() && (
+                    <p style={{ fontSize: `${posFontSize}px` }} className="font-bold">
+                      {billConfig.footer_tagline}
+                    </p>
+                  )}
                 </div>
-
-                <div
-                  style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }}
-                  className="border-t border-b border-dashed border-slate-300 py-1.5 space-y-0.5"
-                >
-                  <div className="flex justify-between">
-                    <span>Bill</span>
-                    <span>{generateBillNumber(0)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Customer</span>
-                    <span>Walk-in</span>
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex justify-between">
-                    <span>Sample Item &times; 1</span>
-                    <span>{formatMoney(sampleSubtotal, previewShop)}</span>
-                  </div>
-                </div>
-
-                <div
-                  style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }}
-                  className="border-t border-dashed border-slate-300 pt-1.5 space-y-0.5"
-                >
-                  <div className="flex justify-between text-slate-500">
-                    <span>Total Price</span>
-                    <span>{formatMoney(sampleSubtotal, previewShop)}</span>
-                  </div>
-                  <div className="flex justify-between text-slate-500">
-                    <span>Tax ({previewRate}%)</span>
-                    <span>{formatMoney(sampleTax, previewShop)}</span>
-                  </div>
-                  <div className="flex justify-between font-bold text-xs text-slate-900 pt-1">
-                    <span>TOTAL (Cash)</span>
-                    <span>{formatMoney(sampleTotal, previewShop)}</span>
-                  </div>
-                </div>
-
-                <p className="text-center text-[10px] text-slate-400 pt-1">
-                  Thank you! Visit again!
-                </p>
               </div>
             </div>
           </div>

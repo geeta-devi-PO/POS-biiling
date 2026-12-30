@@ -130,6 +130,7 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
     shop: Shop | null;
     includeKot?: boolean;
     kotNote?: string;
+    kotItems?: { product_name: string; quantity: number }[];
     customerNotes?: string;
     fontSize?: PosFontSize;
     duplicate?: boolean;
@@ -408,6 +409,7 @@ export interface GstInvoiceOptions {
     shop,
     includeKot,
     kotNote,
+    kotItems,
     customerNotes,
     fontSize,
     duplicate,
@@ -424,7 +426,8 @@ export interface GstInvoiceOptions {
     const money = (v: number) => formatMoney(v, shop);
     const numFmt = (v: number) => v.toFixed(2);
     const taxRatePct = shop?.tax_rate ?? 5;
-    const shouldIncludeKot = includeKot ?? Boolean(shop?.kot_enabled);
+    const kotList = kotItems ?? items;
+    const shouldIncludeKot = (includeKot ?? Boolean(shop?.kot_enabled)) && kotList.length > 0;
     const totalQty = items.reduce((sum, item) => sum + item.quantity, 0);
 
     const rows = items
@@ -440,7 +443,7 @@ export interface GstInvoiceOptions {
       .join('');
 
     const kotSection = shouldIncludeKot
-      ? renderKotSectionHtml({ bill, items, shop, kotNote, withCutHeader: true })
+      ? renderKotSectionHtml({ bill, items: kotList, shop, kotNote, withCutHeader: true })
       : '';
 
     const html = `<!doctype html>

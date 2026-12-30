@@ -122,3 +122,4 @@ export function parseBillReceiptMeta(bill: Pick<Bill, 'bill_number' | 'customer_
     tokenNoDisplay: numericTail || tail,
   };
 }
+
