@@ -22,9 +22,12 @@ dist-ssr
 *.sw?
 .env
 
-# Native Android / iOS build outputs
+# Native Android / iOS build outputs & signing secrets
 android/.gradle/
 android/app/build/
 android/build/
+android/keystore.properties
+*.jks
+*.keystore
 ios/App/.build/
 ios/App/DerivedData/
