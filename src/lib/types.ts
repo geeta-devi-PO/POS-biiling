@@ -121,6 +121,8 @@ export interface Shop {
   fssai_number?: string | null;
   kot_enabled?: boolean;
   pos_font_size?: number | null;
+  dine_in_enabled?: boolean;
+  dine_in_tables?: number | null;
   status?: ShopStatus;
   status_reason?: string | null;
   status_updated_at?: string | null;
@@ -156,4 +158,20 @@ export interface AdminShopSummary {
   bill_count: number;
   total_revenue: number;
   last_bill_at: string | null;
+}
+
+export type DineInOrderStatus = 'open' | 'settled' | 'cancelled';
+
+export interface DineInOrder {
+  id: string;
+  shop_id: string;
+  table_label: string;
+  guest_count: number;
+  customer_name: string;
+  customer_phone: string;
+  note: string;
+  items: CartLine[];
+  status: DineInOrderStatus;
+  created_at: string;
+  updated_at: string;
 }

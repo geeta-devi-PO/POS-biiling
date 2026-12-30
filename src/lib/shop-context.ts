@@ -9,6 +9,8 @@ export interface ShopUpdateValues {
   fssai_number: string | null;
   kot_enabled: boolean;
   pos_font_size: number;
+  dine_in_enabled: boolean;
+  dine_in_tables: number;
 }
 
 export interface ShopContextValue {

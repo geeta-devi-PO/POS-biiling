@@ -50,6 +50,8 @@ export default function Settings() {
   const [gstNumber, setGstNumber] = useState(shop?.gst_number ?? '');
   const [fssaiNumber, setFssaiNumber] = useState(shop?.fssai_number ?? '');
   const [kotEnabled, setKotEnabled] = useState(Boolean(shop?.kot_enabled));
+  const [dineInEnabled, setDineInEnabled] = useState(Boolean(shop?.dine_in_enabled));
+  const [dineInTables, setDineInTables] = useState(String(shop?.dine_in_tables ?? 8));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -171,6 +173,8 @@ export default function Settings() {
     setGstNumber(shop.gst_number ?? '');
     setFssaiNumber(shop.fssai_number ?? '');
     setKotEnabled(Boolean(shop.kot_enabled));
+    setDineInEnabled(Boolean(shop.dine_in_enabled));
+    setDineInTables(String(shop.dine_in_tables ?? 8));
     setPosFontSizeState(getPosFontSize(shop));
     void loadLatestRequest();
   }, [shop, loadLatestRequest]);
@@ -249,6 +253,13 @@ export default function Settings() {
       setError('Tax rate must be between 0 and 100.');
       return;
     }
+    const parsedTables = parseInt(dineInTables, 10);
+    if (dineInEnabled && (isNaN(parsedTables) || parsedTables < 1 || parsedTables > 50)) {
+      setError('Number of Dine-In tables must be between 1 and 50.');
+      return;
+    }
+    const safeTables =
+      !isNaN(parsedTables) && parsedTables >= 1 && parsedTables <= 50 ? parsedTables : 8;
     setSaving(true);
     setError(null);
     setMessage(null);
@@ -263,6 +274,8 @@ export default function Settings() {
       fssai_number: cleanFssai || null,
       kot_enabled: kotEnabled,
       pos_font_size: posFontSize,
+      dine_in_enabled: dineInEnabled,
+      dine_in_tables: safeTables,
     });
     setSaving(false);
     if (err) setError(err);
@@ -740,6 +753,45 @@ export default function Settings() {
                 </span>
               </div>
             </label>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={dineInEnabled}
+                  onChange={(e) => setDineInEnabled(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-emerald-600 shrink-0"
+                />
+                <div>
+                  <span className="block text-xs font-semibold text-slate-900">
+                    Enable Dine-In Table Management
+                  </span>
+                  <span className="block text-[11px] text-slate-500 mt-0.5">
+                    Adds a Dine-In Tables view in Billing to manage vacant/occupied tables, hold running orders, print KOT per table, and settle bills on checkout.
+                  </span>
+                </div>
+              </label>
+              {dineInEnabled && (
+                <div className="pl-7 flex items-center justify-between gap-3 pt-1 border-t border-slate-200/70">
+                  <div>
+                    <span className="block text-xs font-medium text-slate-800">
+                      Number of Tables
+                    </span>
+                    <span className="block text-[11px] text-slate-500">
+                      Creates Table 1 through Table {dineInTables || '8'} (1–50)
+                    </span>
+                  </div>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={dineInTables}
+                    onChange={(e) => setDineInTables(e.target.value)}
+                    className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-sm text-center font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  />
+                </div>
+              )}
+            </div>
 
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
               <div className="flex items-center justify-between gap-2">

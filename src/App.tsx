@@ -47,6 +47,8 @@ interface LocalShopExtras {
   shop_type: ShopType | null;
   kot_enabled: boolean;
   pos_font_size: number;
+  dine_in_enabled: boolean;
+  dine_in_tables: number;
 }
 
 function readLocalShopExtras(shopId: string): LocalShopExtras {
@@ -61,6 +63,8 @@ function readLocalShopExtras(shopId: string): LocalShopExtras {
         shop_type: null,
         kot_enabled: false,
         pos_font_size: 12,
+        dine_in_enabled: false,
+        dine_in_tables: 8,
       };
     }
     const parsed = JSON.parse(raw) as Partial<LocalShopExtras>;
@@ -75,6 +79,13 @@ function readLocalShopExtras(shopId: string): LocalShopExtras {
         typeof parsed.pos_font_size === 'number' && [10, 12, 14, 16].includes(parsed.pos_font_size)
           ? parsed.pos_font_size
           : 12,
+      dine_in_enabled: Boolean(parsed.dine_in_enabled),
+      dine_in_tables:
+        typeof parsed.dine_in_tables === 'number' &&
+          parsed.dine_in_tables >= 1 &&
+          parsed.dine_in_tables <= 50
+          ? Math.round(parsed.dine_in_tables)
+          : 8,
     };
   } catch {
     return {
@@ -85,6 +96,8 @@ function readLocalShopExtras(shopId: string): LocalShopExtras {
       shop_type: null,
       kot_enabled: false,
       pos_font_size: 12,
+      dine_in_enabled: false,
+      dine_in_tables: 8,
     };
   }
 }
@@ -315,6 +328,12 @@ export default function App() {
           'pos_font_size' in row && typeof row.pos_font_size === 'number'
             ? row.pos_font_size
             : latestExtras.pos_font_size,
+        dine_in_enabled:
+          'dine_in_enabled' in row ? Boolean(row.dine_in_enabled) : latestExtras.dine_in_enabled,
+        dine_in_tables:
+          'dine_in_tables' in row && typeof row.dine_in_tables === 'number'
+            ? row.dine_in_tables
+            : latestExtras.dine_in_tables,
         phone: 'phone' in row ? row.phone : latestExtras.phone,
         address: 'address' in row ? row.address : latestExtras.address,
       });
@@ -334,7 +353,9 @@ export default function App() {
       if (err) {
         const missingExtraCol =
           err.code === 'PGRST204' ||
-          /gst_number|fssai_number|kot_enabled|pos_font_size/i.test(err.message);
+        /gst_number|fssai_number|kot_enabled|pos_font_size|dine_in_enabled|dine_in_tables/i.test(
+          err.message
+        );
         if (!missingExtraCol) return err.message;
 
         const cols = dbShopColumnsRef.current;
@@ -347,6 +368,8 @@ export default function App() {
         if (cols.has('fssai_number')) corePayload.fssai_number = values.fssai_number;
         if (cols.has('kot_enabled')) corePayload.kot_enabled = values.kot_enabled;
         if (cols.has('pos_font_size')) corePayload.pos_font_size = values.pos_font_size;
+        if (cols.has('dine_in_enabled')) corePayload.dine_in_enabled = values.dine_in_enabled;
+        if (cols.has('dine_in_tables')) corePayload.dine_in_tables = values.dine_in_tables;
 
         const { error: coreErr } = await supabase
           .from('shops')
@@ -359,6 +382,8 @@ export default function App() {
           fssai_number: values.fssai_number,
           kot_enabled: values.kot_enabled,
           pos_font_size: values.pos_font_size,
+          dine_in_enabled: values.dine_in_enabled,
+          dine_in_tables: values.dine_in_tables,
         });
       }
       await refreshShop();
