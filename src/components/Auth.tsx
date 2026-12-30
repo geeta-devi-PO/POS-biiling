@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -14,6 +14,7 @@ import {
   ImagePlus,
   IndianRupee,
   Lock,
+  LogIn,
   Mail,
   MapPin,
   Monitor,
@@ -31,6 +32,7 @@ import {
   TrendingDown,
   Users,
   UtensilsCrossed,
+  X,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type {
@@ -165,6 +167,21 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [downloads, setDownloads] = useState<AppDownload[]>(DEFAULT_APP_DOWNLOADS);
   const [platformStats, setPlatformStats] = useState<PublicPlatformStats | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(() =>
+    typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('mode') === 'signup'
+  );
+  const authDialogRef = useRef<HTMLDialogElement | null>(null);
+
+  useEffect(() => {
+    const el = authDialogRef.current;
+    if (!el) return;
+    if (authModalOpen && !el.open) {
+      el.showModal();
+    } else if (!authModalOpen && el.open) {
+      el.close();
+    }
+  }, [authModalOpen]);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -364,14 +381,18 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
     setNotice(null);
   }
 
+  function openAuthModal(nextMode: 'signin' | 'signup') {
+    switchMode(nextMode);
+    setAuthModalOpen(true);
+  }
+
   function openLegal(tab: LegalTab) {
     setLegalDialog({ open: true, tab });
   }
 
   function selectVertical(type: ShopType) {
     setShopType(type);
-    switchMode('signup');
-    document.getElementById(formId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    openAuthModal('signup');
   }
 
   return (
@@ -432,25 +453,31 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
-                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors"
+                onClick={() => openAuthModal('signin')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 transition-colors shadow-sm"
               >
-                {mode === 'signin' ? 'Create Account' : 'Sign In'}
+                <LogIn className="w-3.5 h-3.5" />
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => openAuthModal('signup')}
+                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors"
+              >
+                Create Account
               </button>
             </div>
           </div>
         </header>
 
-        <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-14 lg:py-16">
-          <div className="grid grid-cols-1 lg:grid-cols-[1.05fr_460px] gap-10 lg:gap-12 items-start">
-            {/* Left Hero Column */}
-            <div className="space-y-6 lg:pt-4">
+        <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 lg:py-20">
+          <div className="max-w-4xl space-y-7">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 text-xs font-medium">
                 <Globe className="w-3.5 h-3.5" />
                 <span>Global Cloud POS &amp; Inventory Platform</span>
               </div>
 
-              <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight leading-[1.12] text-white">
+              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-semibold tracking-tight leading-[1.1] text-white">
                 Cloud{' '}
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-sky-300">
                   POS, Billing &amp; Inventory
@@ -458,11 +485,39 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                 for modern commerce.
               </h1>
 
-              <p className="text-base sm:text-lg text-slate-300 max-w-xl leading-relaxed">
+              <p className="text-base sm:text-lg text-slate-300 max-w-2xl leading-relaxed">
                 Power retail POS counters, supermarkets, garment stores, and restaurants from one
                 cloud workspace—with fast GST billing, voice custom bills, and handwritten bill OCR
                 inventory control.
               </p>
+
+              {/* Hero Action Buttons */}
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => openAuthModal('signin')}
+                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-semibold transition-all shadow-lg shadow-emerald-500/25"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>Sign In</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openAuthModal('signup')}
+                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-sm font-semibold transition-all"
+                >
+                  <Sparkles className="w-4 h-4 text-emerald-300" />
+                  <span>Create Free Shop Account</span>
+                </button>
+                <a
+                  href="#downloads"
+                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-sm font-medium transition-colors"
+                >
+                  <Download className="w-4 h-4 text-emerald-300" />
+                  <span>Download Apps</span>
+                </a>
+              </div>
 
               {/* Supported Currencies Strip */}
               <div className="flex flex-wrap items-center gap-2">
@@ -477,7 +532,7 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
               </div>
 
               {/* Live Aggregate Platform Stats Strip */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-xl">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-3xl">
                 <div className="rounded-2xl bg-emerald-500/10 border border-emerald-400/25 px-4 py-3 backdrop-blur-sm">
                   <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
                     <Users className="w-3.5 h-3.5" />
@@ -517,7 +572,7 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
               </div>
 
               {/* Showcase Command Preview Card */}
-                <div className="hidden sm:grid grid-cols-3 gap-3 pt-1 max-w-xl">
+                <div className="hidden sm:grid grid-cols-3 gap-3 pt-1 max-w-3xl">
                   <div className="rounded-2xl bg-white/5 border border-white/10 p-4 backdrop-blur-sm">
                     <div className="flex items-center gap-2 text-emerald-300 text-xs font-medium mb-1.5">
                       <Receipt className="w-4 h-4" /> Smart Billing
@@ -555,37 +610,55 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                     <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Zero setup hardware lock-in
                   </span>
                 </div>
-              </div>
+          </div>
+        </section>
+      </div>
 
-              {/* Right Auth Card */}
-              <div id={formId} className="w-full max-w-md mx-auto lg:max-w-none">
-                <div className="bg-white text-slate-900 rounded-2xl border border-slate-200/80 shadow-2xl shadow-black/30 overflow-hidden">
-                  {/* Mode Tabs */}
-                  <div className="grid grid-cols-2 p-1.5 bg-slate-100 border-b border-slate-200">
-                    <button
-                      type="button"
-                      onClick={() => switchMode('signin')}
-                      className={`py-2.5 rounded-xl text-xs font-semibold transition-all ${mode === 'signin'
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-900'
-                        }`}
-                    >
-                      Sign In
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => switchMode('signup')}
-                      className={`py-2.5 rounded-xl text-xs font-semibold transition-all inline-flex items-center justify-center gap-1.5 ${mode === 'signup'
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-900'
-                        }`}
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                      Create Shop Account
-                    </button>
-                  </div>
+      {/* Auth Modal Dialog (opened via Sign In / Create Account buttons) */}
+      <dialog
+        ref={authDialogRef}
+        onClose={() => setAuthModalOpen(false)}
+        aria-label={mode === 'signup' ? 'Create Shop Account' : 'Sign In'}
+        {...({ closedby: 'any' } as Record<string, string>)}
+        className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-slate-950/70 backdrop:backdrop-blur-xs"
+      >
+        <div id={formId} className="bg-white text-slate-900 rounded-2xl overflow-hidden max-h-[90vh] flex flex-col">
+          {/* Mode Tabs + Close */}
+          <div className="flex items-center gap-2 p-1.5 bg-slate-100 border-b border-slate-200">
+            <div className="grid grid-cols-2 flex-1 gap-1">
+              <button
+                type="button"
+                onClick={() => switchMode('signin')}
+                className={`py-2.5 rounded-xl text-xs font-semibold transition-all ${mode === 'signin'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-900'
+                  }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => switchMode('signup')}
+                className={`py-2.5 rounded-xl text-xs font-semibold transition-all inline-flex items-center justify-center gap-1.5 ${mode === 'signup'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-900'
+                  }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                Create Account
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(false)}
+              aria-label="Close sign in dialog"
+              className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-white transition-colors shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
-                  <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4">
+          <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <h2 className="text-lg font-semibold text-slate-900">
@@ -1130,10 +1203,7 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                     </p>
                   </form>
                 </div>
-              </div>
-            </div>
-        </section>
-      </div >
+      </dialog>
 
       {/* Platform Metrics & Market Cost Savings Section */}
       < section id="savings" className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-12 sm:pt-16" >
