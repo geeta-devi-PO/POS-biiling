@@ -7,6 +7,12 @@ import {
   resolvePosBillConfig,
 } from '@/lib/pos-bill-config';
 import { classifyBillOrderType, extractBillTableLabel } from '@/lib/dine-in';
+import {
+  buildKotEscPos,
+  buildReceiptEscPos,
+  getPairedPrinter,
+  sendEscPosToRole,
+} from '@/lib/usb-printer';
 
 export function printHtmlInSameTab(html: string): void {
   const EXISTING_ID = 'bb-print-frame';
@@ -152,16 +158,17 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
     fontSize?: PosFontSize;
   }
 
-  function renderKotSectionHtml({
+  function resolveKotMetadata({
     bill,
     customerName,
-    items,
     kotNote,
     tokenNo,
     orderMode,
     tableLabel,
-    withCutHeader,
-  }: KotPrintOptions & { withCutHeader: boolean }): string {
+  }: Pick<
+    KotPrintOptions,
+    'bill' | 'customerName' | 'kotNote' | 'tokenNo' | 'orderMode' | 'tableLabel'
+  >) {
     const now = bill ? new Date(bill.created_at) : new Date();
     const dateStr = now.toLocaleDateString('en-GB');
     const timeStr = now.toLocaleTimeString('en-US', {
@@ -180,7 +187,7 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
     const rawCustomer = (customerName ?? bill?.customer_name ?? '').trim();
     const resolvedTable =
       (tableLabel && tableLabel.trim()) || extractBillTableLabel(rawCustomer) || '';
-    const inferredMode =
+    const inferredMode: 'dine-in' | 'pickup' | 'counter' =
       orderMode ??
       (resolvedTable
         ? 'dine-in'
@@ -208,6 +215,38 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
     const noteClean =
       rawNote && rawNote.toLowerCase() !== resolvedTable.toLowerCase() ? rawNote : '';
 
+    return {
+      dateTimeText: `${dateStr} ${timeStr}`,
+      billRef,
+      token,
+      kotRefLabel,
+      resolvedTable,
+      inferredMode,
+      modeLabel,
+      cleanCustomer,
+      noteClean,
+    };
+  }
+
+  function renderKotSectionHtml({
+    bill,
+    customerName,
+    items,
+    kotNote,
+    tokenNo,
+    orderMode,
+    tableLabel,
+    withCutHeader,
+  }: KotPrintOptions & { withCutHeader: boolean }): string {
+    const k = resolveKotMetadata({
+      bill,
+      customerName,
+      kotNote,
+      tokenNo,
+      orderMode,
+      tableLabel,
+    });
+
     const kotRows = items
       .map(
         (item, idx) => `
@@ -227,25 +266,25 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
     <section class="kot-section${withCutHeader ? ' kot-page-break' : ''}">
       <div class="kot-title">KOT</div>
       <div class="kot-top-row">
-        <span>${escapeHtml(kotRefLabel)}</span>
-        <span>${escapeHtml(dateStr)} ${escapeHtml(timeStr)}</span>
+        <span>${escapeHtml(k.kotRefLabel)}</span>
+        <span>${escapeHtml(k.dateTimeText)}</span>
       </div>
       <div class="kot-solid-line"></div>
       <div class="kot-meta">
         <div class="kot-meta-row">
           <span class="kot-meta-lbl">Order Type :</span>
-          <span class="kot-mode-bold">${escapeHtml(modeLabel)}</span>
+          <span class="kot-mode-bold">${escapeHtml(k.modeLabel)}</span>
         </div>
-        ${cleanCustomer
-          ? `<div class="kot-meta-row"><span class="kot-meta-lbl">Customer :</span><span>${escapeHtml(cleanCustomer)}</span></div>`
+        ${k.cleanCustomer
+          ? `<div class="kot-meta-row"><span class="kot-meta-lbl">Customer :</span><span>${escapeHtml(k.cleanCustomer)}</span></div>`
           : ''
         }
-        ${resolvedTable
-          ? `<div class="kot-meta-row"><span class="kot-meta-lbl">Table No. :</span><span>${escapeHtml(resolvedTable)}</span></div>`
+        ${k.resolvedTable
+          ? `<div class="kot-meta-row"><span class="kot-meta-lbl">Table No. :</span><span>${escapeHtml(k.resolvedTable)}</span></div>`
           : ''
         }
-        ${noteClean
-          ? `<div class="kot-meta-row"><span class="kot-meta-lbl kot-note-bold">Note :</span><span class="kot-note-bold">${escapeHtml(noteClean)}</span></div>`
+        ${k.noteClean
+          ? `<div class="kot-meta-row"><span class="kot-meta-lbl kot-note-bold">Note :</span><span class="kot-note-bold">${escapeHtml(k.noteClean)}</span></div>`
           : ''
         }
       </div>
@@ -281,22 +320,26 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
     fontSize,
   }: KotPrintOptions) {
     const baseFont = fontSize ?? getPosFontSize(shop);
-    const now = new Date();
-    const billRef =
-      bill?.bill_number ??
-      `KOT-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
-    const token =
-      (tokenNo && tokenNo.trim()) ||
-      (bill ? getKotToken(bill.bill_number) : billRef.replace(/^KOT-/, ''));
+    const k = resolveKotMetadata({
+      bill,
+      customerName,
+      kotNote,
+      tokenNo,
+      orderMode,
+      tableLabel,
+    });
+    const targetRole = k.inferredMode === 'dine-in' ? 'kitchen' : 'reception';
+    const targetTag = targetRole === 'kitchen' ? 'KITCHEN' : 'RECEPTION';
+
     const kotHtml = renderKotSectionHtml({
       bill,
       customerName,
       items,
       shop,
       kotNote,
-      tokenNo: token,
-      orderMode,
-      tableLabel,
+      tokenNo: k.token,
+      orderMode: k.inferredMode,
+      tableLabel: k.resolvedTable,
       withCutHeader: false,
     });
 
@@ -304,7 +347,7 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
 <html>
 <head>
 <meta charset="utf-8" />
-<title>KOT-${escapeHtml(token)} (${escapeHtml(billRef)})</title>
+<title>KOT-${escapeHtml(k.token)} [${targetTag}] (${escapeHtml(k.billRef)})</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -369,8 +412,28 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
 </body>
 </html>`;
 
-  printHtmlInSameTab(html);
-}
+    const paired = getPairedPrinter(targetRole, shop?.id);
+    if (!paired) {
+      printHtmlInSameTab(html);
+      return;
+    }
+
+    const escPosBytes = buildKotEscPos({
+      kotRef: k.kotRefLabel,
+      dateTimeText: k.dateTimeText,
+      modeLabel: k.modeLabel,
+      cleanCustomer: k.cleanCustomer,
+      tableLabel: k.resolvedTable,
+      noteClean: k.noteClean,
+      items: items.map((it) => ({ product_name: it.product_name, quantity: it.quantity })),
+    });
+
+    void sendEscPosToRole(targetRole, escPosBytes, shop?.id).then((res) => {
+      if (!res.ok) {
+        printHtmlInSameTab(html);
+      }
+    });
+  }
 
 export interface GstInvoiceOptions {
     bill: Bill;
@@ -496,7 +559,12 @@ export interface GstInvoiceOptions {
     const numFmt = (v: number) => v.toFixed(2);
     const taxRatePct = shop?.tax_rate ?? 5;
     const kotList = kotItems ?? items;
+    const isDineIn = classifyBillOrderType(bill) === 'dine-in';
     const shouldIncludeKot = (includeKot ?? Boolean(shop?.kot_enabled)) && kotList.length > 0;
+    const receptionPaired = getPairedPrinter('reception', shop?.id);
+    const kitchenPaired = getPairedPrinter('kitchen', shop?.id);
+    const attachKotToBill =
+      shouldIncludeKot && (!isDineIn || (!kitchenPaired && !receptionPaired));
     const totalQty = items.reduce((sum, item) => sum + item.quantity, 0);
 
     const rows = items
@@ -511,7 +579,7 @@ export interface GstInvoiceOptions {
       )
       .join('');
 
-    const kotSection = shouldIncludeKot
+    const kotSection = attachKotToBill
       ? renderKotSectionHtml({
           bill,
           customerName: bill.customer_name,
@@ -527,7 +595,7 @@ export interface GstInvoiceOptions {
 <html>
 <head>
 <meta charset="utf-8" />
-<title>${escapeHtml(bill.bill_number)}${duplicate ? ' (DUPLICATE)' : ''}${shouldIncludeKot ? ' + KOT' : ''}</title>
+<title>${escapeHtml(bill.bill_number)} [RECEPTION]${attachKotToBill ? ' + KOT' : ''}</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -734,7 +802,67 @@ export interface GstInvoiceOptions {
 </body>
 </html>`;
 
-  printHtmlInSameTab(html);
+  const kotTokenFinal = kotTokenNo ?? resolvedTokens[resolvedTokens.length - 1];
+
+  // For Dine-In: route KOT separately to Kitchen printer when at least one USB printer avoids iframe collision
+  if (isDineIn && shouldIncludeKot && (kitchenPaired || receptionPaired)) {
+    printKot({
+      bill,
+      customerName: bill.customer_name,
+      items: kotList,
+      shop,
+      kotNote: resolvedNotes || kotNote,
+      tokenNo: kotTokenFinal,
+      orderMode: 'dine-in',
+    });
+  }
+
+  if (!receptionPaired) {
+    printHtmlInSameTab(html);
+    return;
+  }
+
+  const billBytes = buildReceiptEscPos({
+    shop,
+    cfg,
+    bill,
+    items,
+    displayName: meta.displayName,
+    datePart: meta.datePart,
+    timePart: meta.timePart,
+    orderTypeLabel: meta.orderTypeLabel,
+    billNoDisplay: meta.billNoDisplay,
+    tokenDisplayText,
+    resolvedNotes,
+    duplicate,
+  });
+
+  void (async () => {
+    const res = await sendEscPosToRole('reception', billBytes, shop?.id);
+    if (!res.ok) {
+      printHtmlInSameTab(html);
+      return;
+    }
+    // Pickup/Counter: print KOT right after the Bill on the same Reception POS printer
+    if (attachKotToBill) {
+      const k = resolveKotMetadata({
+        bill,
+        customerName: bill.customer_name,
+        kotNote: resolvedNotes || kotNote,
+        tokenNo: kotTokenFinal,
+      });
+      const kotBytes = buildKotEscPos({
+        kotRef: k.kotRefLabel,
+        dateTimeText: k.dateTimeText,
+        modeLabel: k.modeLabel,
+        cleanCustomer: k.cleanCustomer,
+        tableLabel: k.resolvedTable,
+        noteClean: k.noteClean,
+        items: kotList.map((it) => ({ product_name: it.product_name, quantity: it.quantity })),
+      });
+      await sendEscPosToRole('reception', kotBytes, shop?.id);
+    }
+  })();
 }
 
 export function printGstInvoice({
