@@ -123,6 +123,7 @@ export interface Shop {
   pos_font_size?: number | null;
   dine_in_enabled?: boolean;
   dine_in_tables?: number | null;
+  pos_bill_config?: PosBillConfig | null;
   status?: ShopStatus;
   status_reason?: string | null;
   status_updated_at?: string | null;
@@ -158,6 +159,26 @@ export interface AdminShopSummary {
   bill_count: number;
   total_revenue: number;
   last_bill_at: string | null;
+}
+
+export interface PosBillConfig {
+  cashier_name: string;
+  footer_message: string;
+  footer_tagline: string;
+  show_address: boolean;
+  show_phone: boolean;
+  show_customer_name: boolean;
+  show_date_time: boolean;
+  show_order_type: boolean;
+  show_cashier: boolean;
+  show_bill_no: boolean;
+  show_token_no: boolean;
+  show_total_qty: boolean;
+  show_tax_discount: boolean;
+  show_customer_notes: boolean;
+  show_gst: boolean;
+  show_fssai: boolean;
+  show_footer_message: boolean;
 }
 
 export type DineInOrderStatus = 'open' | 'settled' | 'cancelled';

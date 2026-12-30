@@ -1,5 +1,10 @@
 import type { Bill, BillItem, Shop } from '@/lib/types';
 import { formatMoney } from '@/lib/shop-context';
+import {
+  getBillCustomerNote,
+  parseBillReceiptMeta,
+  resolvePosBillConfig,
+} from '@/lib/pos-bill-config';
 
 export function printHtmlInSameTab(html: string): void {
   const EXISTING_ID = 'bb-print-frame';
@@ -125,6 +130,7 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
     shop: Shop | null;
     includeKot?: boolean;
     kotNote?: string;
+    customerNotes?: string;
     fontSize?: PosFontSize;
     duplicate?: boolean;
   }
@@ -402,20 +408,33 @@ export interface GstInvoiceOptions {
     shop,
     includeKot,
     kotNote,
+    customerNotes,
     fontSize,
     duplicate,
   }: PrintOptions) {
     const baseFont = fontSize ?? getPosFontSize(shop);
+    const cfg = resolvePosBillConfig(shop);
+    const meta = parseBillReceiptMeta(bill);
+    const resolvedNotes = (
+      customerNotes ??
+      getBillCustomerNote(bill.bill_number) ??
+      kotNote ??
+      ''
+    ).trim();
     const money = (v: number) => formatMoney(v, shop);
+    const numFmt = (v: number) => v.toFixed(2);
     const taxRatePct = shop?.tax_rate ?? 5;
     const shouldIncludeKot = includeKot ?? Boolean(shop?.kot_enabled);
+    const totalQty = items.reduce((sum, item) => sum + item.quantity, 0);
 
     const rows = items
       .map(
         (item) => `
         <tr>
-          <td>${escapeHtml(item.product_name)}<span class="qty">${item.quantity} &times; ${money(item.unit_price)}</span></td>
-          <td class="right">${money(item.line_total)}</td>
+          <td class="col-item">${escapeHtml(item.product_name)}</td>
+          <td class="col-qty right">${item.quantity}</td>
+          <td class="col-price right">${numFmt(item.unit_price)}</td>
+          <td class="col-amt right">${numFmt(item.line_total)}</td>
         </tr>`
       )
       .join('');
@@ -432,27 +451,68 @@ export interface GstInvoiceOptions {
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    font-family: 'Courier New', monospace;
+    font-family: Arial, Helvetica, sans-serif;
     width: 80mm;
     margin: 0 auto;
-    padding: 6mm 4mm;
+    padding: 5mm 4mm;
     color: #000;
     font-size: ${baseFont}px;
-    line-height: 1.5;
+    line-height: 1.4;
   }
-  h1 { font-size: ${baseFont + 4}px; text-align: center; letter-spacing: 1px; }
-  .reg { text-align: center; font-size: ${Math.max(baseFont - 1, 9)}px; color: #222; margin-top: 2px; }
+  h1 { font-size: ${baseFont + 3}px; font-weight: bold; text-align: center; }
+  .reg { text-align: center; font-size: ${Math.max(baseFont - 1, 9)}px; margin-top: 1px; }
+  .solid-line { border-top: 1px solid #000; margin: 5px 0; }
+  .name-row { font-size: ${baseFont}px; padding: 2px 0; }
+  .meta-grid {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: ${Math.max(baseFont - 1, 9)}px;
+  }
+  .meta-col { flex: 1; }
+  .meta-col-right { flex: 1; }
+  .bold { font-weight: bold; }
+  .row { display: flex; justify-content: space-between; gap: 6px; }
+  .muted { font-size: ${Math.max(baseFont - 1, 9)}px; }
+  table.items-table { width: 100%; border-collapse: collapse; font-size: ${Math.max(baseFont - 1, 9)}px; }
+  table.items-table th {
+    text-align: left;
+    font-weight: normal;
+    padding: 2px 0 4px;
+    border-bottom: 1px solid #000;
+  }
+  table.items-table th.right,
+  table.items-table td.right { text-align: right; white-space: nowrap; }
+  table.items-table td { padding: 3px 0; vertical-align: top; }
+  .col-item { padding-right: 4px; word-break: break-word; }
+  .col-qty { width: 28px; padding-left: 2px; }
+  .col-price { width: 48px; padding-left: 4px; }
+  .col-amt { width: 52px; padding-left: 4px; }
+  .subtotal-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: ${baseFont}px;
+    padding: 2px 0;
+  }
+  .grand-total {
+    text-align: center;
+    font-size: ${baseFont + 3}px;
+    font-weight: bold;
+    padding: 4px 0;
+    letter-spacing: 0.2px;
+  }
+  .notes-box { font-size: ${Math.max(baseFont - 1, 9)}px; padding: 2px 0; word-break: break-word; }
+  .footer-block { text-align: center; margin-top: 4px; }
+  .footer-fssai { font-size: ${baseFont}px; font-weight: bold; letter-spacing: 0.3px; }
+  .footer-gst { font-size: ${Math.max(baseFont - 1, 9)}px; font-weight: bold; margin-bottom: 2px; }
+  .footer-msg { font-size: ${baseFont}px; font-weight: bold; margin-top: 3px; }
+  .footer-tag { font-size: ${baseFont}px; font-weight: bold; margin-top: 1px; }
+  .thanks { text-align: center; margin-top: 8px; font-size: ${Math.max(baseFont - 1, 9)}px; }
   .meta, .divider { border-bottom: 1px dashed #000; }
   .meta { padding: 6px 0; margin-bottom: 6px; }
   .divider { margin: 6px 0; }
-  .row { display: flex; justify-content: space-between; gap: 6px; }
-  .muted { font-size: ${Math.max(baseFont - 1, 9)}px; color: #333; }
-  table { width: 100%; border-collapse: collapse; }
-  td { padding: 3px 0; vertical-align: top; }
-  .right { text-align: right; white-space: nowrap; }
-  .qty { display: block; font-size: ${Math.max(baseFont - 2, 8)}px; color: #333; }
-  .total td { font-size: ${baseFont + 3}px; font-weight: bold; padding-top: 6px; }
-  .thanks { text-align: center; margin-top: 10px; font-size: ${Math.max(baseFont - 1, 9)}px; }
   .kot-cut-line {
     text-align: center;
     font-size: ${Math.max(baseFont - 2, 8)}px;
@@ -524,32 +584,72 @@ export interface GstInvoiceOptions {
 </head>
 <body>
   <h1>${escapeHtml(shop?.name ?? 'My Shop')}</h1>
-  ${shop?.address ? `<p class="reg">${escapeHtml(shop.address)}</p>` : ''}
-  ${shop?.phone ? `<p class="reg">Ph: ${escapeHtml(shop.phone)}</p>` : ''}
-  ${shop?.gst_number ? `<p class="reg">GSTIN: ${escapeHtml(shop.gst_number)}</p>` : ''}
-  ${shop?.fssai_number ? `<p class="reg">FSSAI: ${escapeHtml(shop.fssai_number)}</p>` : ''}
+  ${cfg.show_address && shop?.address ? `<p class="reg">${escapeHtml(shop.address)}</p>` : ''}
+  ${cfg.show_phone && shop?.phone ? `<p class="reg">Mob :${escapeHtml(shop.phone)}</p>` : ''}
   ${duplicate ? '<div class="dup-banner">DUPLICATE BILL</div>' : ''}
-  <p class="thanks">Billing &amp; Inventory</p>
-  <div class="meta">
-    <div class="row"><span>Bill</span><span>${escapeHtml(bill.bill_number)}</span></div>
-    <div class="row"><span>Date</span><span>${new Date(bill.created_at).toLocaleString('en-IN')}</span></div>
-    <div class="row"><span>Customer</span><span>${escapeHtml(bill.customer_name)}</span></div>
-  </div>
-  <table>
-    ${rows}
-  </table>
-  <div class="divider"></div>
-  <div class="row muted"><span>Total Price</span><span>${money(bill.subtotal)}</span></div>
-  ${bill.discount > 0
-        ? `<div class="row muted"><span>Discount</span><span>-${money(bill.discount)}</span></div>
-         <div class="row muted"><span>Offer Price</span><span>${money(Math.max(bill.subtotal - bill.discount, 0))}</span></div>`
+  ${cfg.show_customer_name
+        ? `<div class="solid-line"></div>
+           <div class="name-row">Name: ${meta.displayName !== 'Walk-in' ? escapeHtml(meta.displayName) : ''}</div>`
         : ''
       }
-  <div class="row muted"><span>Tax (${taxRatePct}%)</span><span>${money(bill.tax)}</span></div>
-  <table class="total">
-    <tr><td>TOTAL (${escapeHtml(bill.payment_method)})</td><td class="right">${money(bill.total)}</td></tr>
+  <div class="solid-line"></div>
+  <div class="meta-grid">
+    <div class="meta-col">
+      ${cfg.show_date_time ? `<div>Date: ${escapeHtml(meta.datePart)}<br />${escapeHtml(meta.timePart)}</div>` : ''}
+      ${cfg.show_cashier && cfg.cashier_name.trim() ? `<div>Cashier: ${escapeHtml(cfg.cashier_name)}</div>` : ''}
+      ${cfg.show_token_no ? `<div class="bold">Token No.: ${escapeHtml(meta.tokenNoDisplay)}</div>` : ''}
+    </div>
+    <div class="meta-col-right">
+      ${cfg.show_order_type ? `<div class="bold">${escapeHtml(meta.orderTypeLabel)}</div>` : ''}
+      ${cfg.show_bill_no ? `<div>Bill No.: ${escapeHtml(meta.billNoDisplay)}</div>` : ''}
+    </div>
+  </div>
+  <div class="solid-line"></div>
+  <table class="items-table">
+    <thead>
+      <tr>
+        <th class="col-item">Item</th>
+        <th class="col-qty right">Qty.</th>
+        <th class="col-price right">Price</th>
+        <th class="col-amt right">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rows}
+    </tbody>
   </table>
-  <p class="thanks">Thank you! Visit again!</p>
+  <div class="solid-line"></div>
+  <div class="subtotal-line">
+    <span>${cfg.show_total_qty ? `Total Qty: ${totalQty}` : ''}</span>
+    <span>Sub Total&nbsp;&nbsp;${numFmt(bill.subtotal)}</span>
+  </div>
+  ${cfg.show_tax_discount && bill.discount > 0
+        ? `<div class="row muted"><span>Discount</span><span>-${money(bill.discount)}</span></div>`
+        : ''
+      }
+  ${cfg.show_tax_discount && bill.tax > 0
+        ? `<div class="row muted"><span>Tax (${taxRatePct}%)</span><span>${money(bill.tax)}</span></div>`
+        : ''
+      }
+  <div class="solid-line"></div>
+  <div class="grand-total">Grand Total&nbsp;&nbsp;${money(bill.total)}</div>
+  <div class="solid-line"></div>
+  ${cfg.show_customer_notes && resolvedNotes
+        ? `<div class="notes-box"><span class="bold">Customer Notes:</span> ${escapeHtml(resolvedNotes)}</div><div class="solid-line"></div>`
+        : ''
+      }
+  <div class="footer-block">
+    ${cfg.show_gst && shop?.gst_number ? `<div class="footer-gst">GSTIN: ${escapeHtml(shop.gst_number)}</div>` : ''}
+    ${cfg.show_fssai && shop?.fssai_number ? `<div class="footer-fssai">FSSAI NO ${escapeHtml(shop.fssai_number)}</div>` : ''}
+    ${cfg.show_footer_message && cfg.footer_message.trim()
+        ? `<div class="footer-msg">${escapeHtml(cfg.footer_message)}</div>`
+        : ''
+      }
+    ${cfg.show_footer_message && cfg.footer_tagline.trim()
+        ? `<div class="footer-tag">${escapeHtml(cfg.footer_tagline)}</div>`
+        : ''
+      }
+  </div>
   ${kotSection}
 </body>
 </html>`;

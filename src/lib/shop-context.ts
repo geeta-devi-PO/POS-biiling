@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { Shop } from '@/lib/types';
+import type { PosBillConfig, Shop } from '@/lib/types';
 
 export interface ShopUpdateValues {
   currency_code: string;
@@ -11,6 +11,7 @@ export interface ShopUpdateValues {
   pos_font_size: number;
   dine_in_enabled: boolean;
   dine_in_tables: number;
+  pos_bill_config: PosBillConfig;
 }
 
 export interface ShopContextValue {

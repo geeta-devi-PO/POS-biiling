@@ -14,8 +14,9 @@ import {
   Store,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import type { Bill, Product, Shop, ShopType } from '@/lib/types';
+import type { Bill, PosBillConfig, Product, Shop, ShopType } from '@/lib/types';
 import { ShopContext, type ShopContextValue, type ShopUpdateValues } from '@/lib/shop-context';
+import { DEFAULT_POS_BILL_CONFIG, resolvePosBillConfig } from '@/lib/pos-bill-config';
 import { normalizeShopType, getShopPreset } from '@/lib/shop-presets';
 import { mergeProductExtras } from '@/lib/product-extras';
 import Auth from '@/components/Auth';
@@ -52,6 +53,7 @@ interface LocalShopExtras {
   pos_font_size: number;
   dine_in_enabled: boolean;
   dine_in_tables: number;
+  pos_bill_config: PosBillConfig | null;
 }
 
 function readLocalShopExtras(shopId: string): LocalShopExtras {
@@ -68,6 +70,7 @@ function readLocalShopExtras(shopId: string): LocalShopExtras {
         pos_font_size: 12,
         dine_in_enabled: false,
         dine_in_tables: 8,
+        pos_bill_config: DEFAULT_POS_BILL_CONFIG,
       };
     }
     const parsed = JSON.parse(raw) as Partial<LocalShopExtras>;
@@ -89,6 +92,7 @@ function readLocalShopExtras(shopId: string): LocalShopExtras {
           parsed.dine_in_tables <= 50
           ? Math.round(parsed.dine_in_tables)
           : 8,
+      pos_bill_config: resolvePosBillConfig(parsed.pos_bill_config),
     };
   } catch {
     return {
@@ -101,6 +105,7 @@ function readLocalShopExtras(shopId: string): LocalShopExtras {
       pos_font_size: 12,
       dine_in_enabled: false,
       dine_in_tables: 8,
+      pos_bill_config: DEFAULT_POS_BILL_CONFIG,
     };
   }
 }
@@ -340,6 +345,11 @@ export default function App() {
           'dine_in_tables' in row && typeof row.dine_in_tables === 'number'
             ? row.dine_in_tables
             : latestExtras.dine_in_tables,
+        pos_bill_config: resolvePosBillConfig(
+          'pos_bill_config' in row && row.pos_bill_config
+            ? (row.pos_bill_config as Partial<PosBillConfig>)
+            : latestExtras.pos_bill_config
+        ),
         phone: 'phone' in row ? row.phone : latestExtras.phone,
         address: 'address' in row ? row.address : latestExtras.address,
       });
@@ -359,7 +369,7 @@ export default function App() {
       if (err) {
         const missingExtraCol =
           err.code === 'PGRST204' ||
-        /gst_number|fssai_number|kot_enabled|pos_font_size|dine_in_enabled|dine_in_tables/i.test(
+        /gst_number|fssai_number|kot_enabled|pos_font_size|dine_in_enabled|dine_in_tables|pos_bill_config/i.test(
           err.message
         );
         if (!missingExtraCol) return err.message;
@@ -376,6 +386,7 @@ export default function App() {
         if (cols.has('pos_font_size')) corePayload.pos_font_size = values.pos_font_size;
         if (cols.has('dine_in_enabled')) corePayload.dine_in_enabled = values.dine_in_enabled;
         if (cols.has('dine_in_tables')) corePayload.dine_in_tables = values.dine_in_tables;
+        if (cols.has('pos_bill_config')) corePayload.pos_bill_config = values.pos_bill_config;
 
         const { error: coreErr } = await supabase
           .from('shops')
@@ -390,6 +401,7 @@ export default function App() {
           pos_font_size: values.pos_font_size,
           dine_in_enabled: values.dine_in_enabled,
           dine_in_tables: values.dine_in_tables,
+          pos_bill_config: values.pos_bill_config,
         });
       }
       await refreshShop();
