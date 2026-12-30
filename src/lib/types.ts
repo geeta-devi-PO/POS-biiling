@@ -215,3 +215,9 @@ export interface AppDownload {
   updated_at: string;
   updated_by?: string | null;
 }
+
+export interface PublicPlatformStats {
+  total_clients: number;
+  bills_per_day: number;
+  total_bills: number;
+}
