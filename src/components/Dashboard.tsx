@@ -244,7 +244,7 @@ export default function Dashboard({
                 </div>
               )}
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
                   {tableLabels.map((label) => {
                     const order = orderByTable.get(label);
                     const itemCount =
@@ -257,57 +257,52 @@ export default function Dashboard({
                         key={label}
                         type="button"
                         onClick={() => onOpenBilling?.(label)}
-                    className={`aspect-square min-h-[150px] text-left rounded-2xl border p-4 transition-all duration-200 flex flex-col justify-between shadow-md hover:shadow-xl hover:-translate-y-0.5 ${order
-                          ? 'bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 text-white border-emerald-500/60 hover:border-emerald-400 shadow-slate-900/20'
-                          : 'bg-white text-slate-900 border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/20 shadow-slate-200/80'
+                        className={`text-left rounded-xl border p-3 transition-all duration-150 flex flex-col justify-between gap-2 shadow-sm hover:shadow-md hover:-translate-y-0.5 ${order
+                          ? 'bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 text-white border-emerald-500/60 hover:border-emerald-400'
+                          : 'bg-white text-slate-900 border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/30'
                           }`}
                       >
-                          <div className="flex items-center justify-between gap-2 w-full">
-                            <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide ${order
-                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-                                : 'bg-slate-100 text-slate-500'
-                                }`}
-                            >
-                              {order ? 'Occupied' : 'Vacant'}
-                            </span>
-                            {order && (
-                              <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                        <div className="flex items-center justify-between gap-1.5 w-full">
+                          <span className="text-sm font-semibold truncate">{label}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[9px] font-semibold uppercase tracking-wide shrink-0 ${order
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                              : 'bg-slate-100 text-slate-500'
+                              }`}
+                          >
+                            {order ? 'Occupied' : 'Vacant'}
+                          </span>
+                        </div>
+
+                        {order ? (
+                          <div className="space-y-1 w-full">
+                            <div className="flex items-center justify-between text-[11px] text-slate-300">
+                              <span className="inline-flex items-center gap-1">
+                                <Users className="w-3 h-3 text-emerald-400" />
+                                {order.guest_count}
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-slate-400">
                                 <Clock className="w-3 h-3" />
                                 {formatElapsedTime(order.created_at)}
                               </span>
-                            )}
-                          </div>
-
-                          <div className="my-auto py-1">
-                            <p className="text-lg font-bold tracking-tight truncate">{label}</p>
-                            {order ? (
-                              <p className="text-sm font-bold text-emerald-300 mt-0.5">
+                            </div>
+                            <div className="flex items-center justify-between pt-1 border-t border-white/10">
+                              <span className="text-[11px] text-slate-400">{itemCount} items</span>
+                              <span className="text-xs font-bold text-emerald-300">
                                 {formatMoney(orderSubtotal, shop)}
-                              </p>
-                            ) : (
-                              <p className="text-xs text-slate-400 mt-0.5">Available</p>
-                            )}
+                              </span>
+                            </div>
                           </div>
-
-                          {order ? (
-                              <div className="flex items-center justify-between text-xs text-slate-300 pt-2 border-t border-white/10 w-full">
-                                <span className="inline-flex items-center gap-1">
-                                  <Users className="w-3.5 h-3.5 text-emerald-400" />
-                                  {order.guest_count} guests
-                                </span>
-                                <span className="text-slate-400">{itemCount} items</span>
-                              </div>
-                              ) : (
-                              <div className="flex items-center justify-between text-xs font-medium text-emerald-700 pt-2 border-t border-slate-100 w-full">
-                                <span>Tap to open bill</span>
-                                <ArrowRight className="w-3.5 h-3.5" />
-                              </div>
-                    )}
-                            </button>
-                          );
-              })}
-                        </div>
+                        ) : (
+                          <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+                            <span>Tap to open</span>
+                            <ArrowRight className="w-3 h-3 text-emerald-600" />
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
                       </div>
                     ) : (
                   <div className="rounded-xl bg-slate-50 border border-dashed border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">

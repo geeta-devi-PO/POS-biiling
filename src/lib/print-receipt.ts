@@ -540,7 +540,7 @@ export interface GstInvoiceOptions {
     line-height: 1.4;
   }
   h1 { font-size: ${baseFont + 3}px; font-weight: bold; text-align: center; }
-  .reg { text-align: center; font-size: ${Math.max(baseFont - 1, 9)}px; margin-top: 1px; }
+  .reg { text-align: center; font-size: ${Math.max(baseFont - 1, 9)}px; font-weight: bold; margin-top: 1px; }
   .solid-line { border-top: 1px solid #000; margin: 5px 0; }
   .name-row { font-size: ${baseFont}px; padding: 2px 0; }
   .meta-grid {

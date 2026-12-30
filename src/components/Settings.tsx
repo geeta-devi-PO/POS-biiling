@@ -1127,12 +1127,12 @@ export default function Settings() {
                     {shopName || 'My Shop'}
                   </p>
                   {billConfig.show_address && address.trim() && (
-                    <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="text-slate-700">
+                    <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="font-bold text-slate-900">
                       {address.trim()}
                     </p>
                   )}
                   {billConfig.show_phone && phone.trim() && (
-                    <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="text-slate-700">
+                    <p style={{ fontSize: `${Math.max(posFontSize - 1, 9)}px` }} className="font-bold text-slate-900">
                       Mob :{phone.trim()}
                     </p>
                   )}
