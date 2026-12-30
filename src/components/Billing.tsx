@@ -1143,100 +1143,99 @@ export default function Billing({
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[168px_1fr_360px] gap-4 items-start">
-      {/* Vertical Order Mode Navigation */}
-      <aside className="bg-white rounded-2xl border border-slate-200 p-1.5 flex flex-row lg:flex-col flex-wrap gap-1 lg:sticky lg:top-20">
-        {dineInEnabled && (
-          <button
-            type="button"
-            onClick={() => setEntryMode('tables')}
-            className={`flex-1 lg:flex-none lg:w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left ${entryMode === 'tables' || (entryMode === 'catalog' && activeTable !== null)
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-              }`}
-          >
-            <span className="inline-flex items-center gap-2">
+    <div className="space-y-4">
+      {/* Top Bar: Context/Search Left + Bold Large Mode Buttons Top Right */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex-1 min-w-0">
+          {entryMode === 'catalog' ? (
+            <div className="relative max-w-md">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search items by name or code..."
+                className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 bg-white text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
+              />
+            </div>
+          ) : entryMode === 'tables' && dineInEnabled ? (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-sm">
+                Vacant: {Math.max(0, tableLabels.length - openTableOrders.length)}
+              </span>
+              <span className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold shadow-sm">
+                Occupied: {openTableOrders.length}
+              </span>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-2.5 shrink-0">
+          {dineInEnabled && (
+            <button
+              type="button"
+              onClick={() => setEntryMode('tables')}
+              className={`inline-flex items-center gap-2.5 px-5 py-3 rounded-xl text-sm font-bold shadow-sm hover:shadow-md transition-all ${entryMode === 'tables' || (entryMode === 'catalog' && activeTable !== null)
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-white border border-slate-200 text-slate-800 hover:border-slate-400'
+                }`}
+            >
               <LayoutGrid className="w-4 h-4 shrink-0" />
               <span>Dine-In</span>
-            </span>
-            {openTableOrders.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500 text-slate-950">
-                {openTableOrders.length}
-              </span>
-            )}
+              {openTableOrders.length > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-500 text-slate-950">
+                  {openTableOrders.length}
+                </span>
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleSelectPickup}
+            className={`inline-flex items-center gap-2.5 px-5 py-3 rounded-xl text-sm font-bold shadow-sm hover:shadow-md transition-all ${entryMode === 'catalog' && activeTable === null
+                ? 'bg-slate-900 text-white'
+                : 'bg-white border border-slate-200 text-slate-800 hover:border-slate-400'
+              }`}
+          >
+            <ShoppingBag className="w-4 h-4 shrink-0" />
+            <span>Pickup</span>
           </button>
-        )}
-        <button
-          type="button"
-          onClick={handleSelectPickup}
-          className={`flex-1 lg:flex-none lg:w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left ${entryMode === 'catalog' && activeTable === null
-              ? 'bg-slate-900 text-white shadow-sm'
-              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-            }`}
-        >
-          <ShoppingBag className="w-4 h-4 shrink-0" />
-          <span>Pickup</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setVoiceOpen(false);
-            setEntryMode('custom');
-          }}
-          className={`flex-1 lg:flex-none lg:w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left ${entryMode === 'custom' && !voiceOpen && !listening
-              ? 'bg-slate-900 text-white shadow-sm'
-              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-            }`}
-        >
-          <FileEdit className="w-4 h-4 shrink-0" />
-          <span>Custom Bill</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setEntryMode('custom');
-            setVoiceOpen(true);
-            if (speechSupported && !listening) startVoiceListening();
-          }}
-          className={`flex-1 lg:flex-none lg:w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left ${listening
-              ? 'bg-red-600 text-white animate-pulse shadow-sm'
-              : entryMode === 'custom' && voiceOpen
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'text-emerald-700 hover:bg-emerald-50'
-            }`}
-        >
-          <Mic className="w-4 h-4 shrink-0" />
-          <span>{listening ? 'Listening...' : 'Voice Bill'}</span>
-        </button>
-        {dineInEnabled && (
-          <div className="hidden lg:block mt-1 pt-2 px-2 pb-1 border-t border-slate-100 text-[11px] space-y-1">
-            <div className="flex items-center justify-between text-slate-500">
-              <span>Vacant</span>
-              <span className="font-semibold text-slate-700">
-                {Math.max(0, tableLabels.length - openTableOrders.length)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-slate-500">
-              <span>Occupied</span>
-              <span className="font-semibold text-emerald-600">{openTableOrders.length}</span>
-            </div>
-          </div>
-        )}
-      </aside>
+          <button
+            type="button"
+            onClick={() => {
+              setVoiceOpen(false);
+              setEntryMode('custom');
+            }}
+            className={`inline-flex items-center gap-2.5 px-5 py-3 rounded-xl text-sm font-bold shadow-sm hover:shadow-md transition-all ${entryMode === 'custom' && !voiceOpen && !listening
+                ? 'bg-slate-900 text-white'
+                : 'bg-white border border-slate-200 text-slate-800 hover:border-slate-400'
+              }`}
+          >
+            <FileEdit className="w-4 h-4 shrink-0" />
+            <span>Custom Bill</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEntryMode('custom');
+              setVoiceOpen(true);
+              if (speechSupported && !listening) startVoiceListening();
+            }}
+            className={`inline-flex items-center gap-2.5 px-5 py-3 rounded-xl text-sm font-bold shadow-sm hover:shadow-md transition-all ${listening
+                ? 'bg-red-600 text-white animate-pulse'
+                : entryMode === 'custom' && voiceOpen
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+              }`}
+          >
+            <Mic className="w-4 h-4 shrink-0" />
+            <span>{listening ? 'Listening...' : 'Voice Bill'}</span>
+          </button>
+        </div>
+      </div>
 
-      {/* Product picker / Dine-In tables / Custom billing */}
-      <div className="min-w-0">
-        {entryMode === 'catalog' && (
-          <div className="relative mb-3">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name or code..."
-              className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
-            />
-          </div>
-        )}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-5 items-start">
+        {/* Product picker / Dine-In tables / Custom billing */}
+        <div className="min-w-0">
 
         {dineInEnabled && activeTable && entryMode !== 'tables' && (
           <div className="mb-4 px-4 py-2.5 rounded-xl bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 text-white flex flex-wrap items-center justify-between gap-3">
@@ -2234,6 +2233,7 @@ export default function Billing({
                   )}
                 </div>
               </div>
-            </div>
-            );
+      </div>
+    </div>
+  );
 }
