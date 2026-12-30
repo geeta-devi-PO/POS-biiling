@@ -21,6 +21,7 @@ import {
   Phone,
   Printer,
   Receipt,
+  RefreshCw,
   ShieldCheck,
   Shirt,
   ShoppingBag,
@@ -32,6 +33,7 @@ import {
   TrendingDown,
   Users,
   UtensilsCrossed,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -81,6 +83,12 @@ const MARKET_SAVINGS_ROWS = [
     market: '₹4,000 / yr or unavailable',
     buddy: 'Included (₹0)',
     savings: 'Save ₹4,000 / yr',
+  },
+  {
+    feature: 'Offline Billing, Thermal Print & Auto Cloud Sync',
+    market: 'Extra desktop-only plan',
+    buddy: 'Included (₹0)',
+    savings: 'Zero lost sales',
   },
   {
     feature: 'Proprietary POS Hardware Lock-in',
@@ -524,8 +532,8 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
 
               <p className="text-base sm:text-lg text-slate-300 max-w-2xl leading-relaxed">
                 Power retail POS counters, supermarkets, garment stores, and restaurants from one
-                cloud workspace—with fast GST billing, voice custom bills, and handwritten bill OCR
-                inventory control.
+                cloud workspace—with fast GST billing, offline receipt &amp; KOT printing, automatic
+                cloud sync, voice custom bills, and handwritten bill OCR.
               </p>
 
               {/* Supported Currencies Strip */}
@@ -608,7 +616,10 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                 </div>
               </div>
 
-              <div className="hidden sm:flex items-center gap-6 text-xs text-slate-400">
+              <div className="hidden sm:flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Works offline &amp; auto-syncs DB
+                </span>
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Isolated per-shop tenant
                 </span>
@@ -695,7 +706,7 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                   {/* Animated Feature Chips */}
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/25 text-[11px] font-medium text-emerald-200">
-                      <Sparkles className="w-3 h-3" /> Voice Billing
+                      <RefreshCw className="w-3 h-3" /> Offline + Auto DB Sync
                     </span>
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-400/25 text-[11px] font-medium text-sky-200">
                       <ImagePlus className="w-3 h-3" /> Handwritten OCR
@@ -1547,6 +1558,53 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
             </div>
           ))}
         </div>
+
+        {/* Zero-Downtime Offline Billing & Auto-Sync Highlight Banner */}
+        <div className="mt-6 rounded-2xl bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 text-white border border-slate-800 p-6 sm:p-8 shadow-lg">
+          <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_1.4fr] gap-6 items-center">
+            <div className="space-y-2.5">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-[11px] font-semibold">
+                <WifiOff className="w-3.5 h-3.5" />
+                <span>Zero-Downtime Counter Guarantee</span>
+              </div>
+              <h3 className="text-xl sm:text-2xl font-semibold leading-snug">
+                Internet gone? Keep billing &amp; printing with zero impact on sales.
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Your catalog, prices, and stock stay cached locally. Even during full Wi-Fi or ISP outages, keep generating bills, printing 80mm USB/LAN receipts, and settling Dine-In tables—everything syncs automatically to your cloud database the moment internet returns.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-1.5">
+                <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center">
+                  <Printer className="w-4 h-4" />
+                </div>
+                <p className="text-xs font-semibold text-white">Offline Bill &amp; KOT Print</p>
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  Checkout and print instantly via USB, Wi-Fi LAN, or browser without waiting on internet.
+                </p>
+              </div>
+              <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-1.5">
+                <div className="w-8 h-8 rounded-lg bg-sky-500/20 text-sky-300 flex items-center justify-center">
+                  <ShoppingBag className="w-4 h-4" />
+                </div>
+                <p className="text-xs font-semibold text-white">Local Stock &amp; Tables</p>
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  Inventory counts, duplicate Order History bills, and Dine-In tables keep working offline.
+                </p>
+              </div>
+              <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-1.5">
+                <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-300 flex items-center justify-center">
+                  <RefreshCw className="w-4 h-4" />
+                </div>
+                <p className="text-xs font-semibold text-white">Automatic DB Sync</p>
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  Queued bills, stock deductions, and table updates sync automatically when back online.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
       </section >
 
       {/* Industries Section */}
@@ -1727,6 +1785,18 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
               Business Buddy supports Grocery &amp; Supermarkets, Garments &amp; Apparel (Ladies,
               Gents, Children with S–XXL or waist sizes), Restaurants &amp; Cafes, and General
               Retail across INR, USD, EUR, GBP, AED, and SGD.
+            </p>
+          </article>
+
+          <article className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2 md:col-span-2">
+            <h3 className="font-semibold text-slate-900 text-sm">
+              What happens if my internet disconnects during rush hours?
+            </h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Sales continue without interruption. Business Buddy caches your shop, catalog, and
+              prices locally so you can keep creating bills, running Dine-In KOTs, and printing 80mm
+              USB/LAN receipts offline. All queued bills, stock updates, and table orders
+              automatically sync to your cloud database as soon as your connection returns.
             </p>
           </article>
         </div>

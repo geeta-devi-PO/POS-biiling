@@ -1,4 +1,11 @@
 import { supabase } from '@/lib/supabase';
+import {
+  enqueueOfflineDineInOp,
+  isLikelyNetworkError,
+  readOfflineDineInQueue,
+  writeOfflineDineInQueue,
+  type QueuedDineInOp,
+} from '@/lib/offline-pos';
 import type { Bill, CartLine, DineInOrder, DineInOrderStatus } from '@/lib/types';
 
 export function classifyBillOrderType(
@@ -65,8 +72,96 @@ export function getDineInTableLabels(count?: number | null): string[] {
   return Array.from({ length: safe }, (_, i) => `Table ${i + 1}`);
 }
 
+export async function syncOfflineDineInOps(shopId: string): Promise<{
+  syncedCount: number;
+  remainingCount: number;
+}> {
+  const queue = readOfflineDineInQueue(shopId);
+  if (queue.length === 0) return { syncedCount: 0, remainingCount: 0 };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { syncedCount: 0, remainingCount: queue.length };
+  }
+
+  let syncedCount = 0;
+  const remaining: QueuedDineInOp[] = [];
+
+  for (let i = 0; i < queue.length; i += 1) {
+    const op = queue[i];
+    try {
+      if (op.kind === 'close') {
+        const { error } = await supabase
+          .from('dine_in_orders')
+          .update({
+            status: op.closeStatus ?? 'settled',
+            updated_at: op.updatedAt,
+          })
+          .eq('shop_id', shopId)
+          .eq('table_label', op.tableLabel)
+          .eq('status', 'open');
+        if (error && !isMissingDineInTableError(error)) throw error;
+      } else {
+        const { data: existingRow, error: lookupErr } = await supabase
+          .from('dine_in_orders')
+          .select('id')
+          .eq('shop_id', shopId)
+          .eq('table_label', op.tableLabel)
+          .eq('status', 'open')
+          .maybeSingle();
+        if (lookupErr && !isMissingDineInTableError(lookupErr)) throw lookupErr;
+
+        if (!isMissingDineInTableError(lookupErr)) {
+          if (existingRow?.id) {
+            const { error: updErr } = await supabase
+              .from('dine_in_orders')
+              .update({
+                guest_count: op.guestCount ?? 2,
+                customer_name: op.customerName ?? '',
+                customer_phone: op.customerPhone ?? '',
+                note: op.note ?? '',
+                items: op.items ?? [],
+                updated_at: op.updatedAt,
+              })
+              .eq('id', existingRow.id);
+            if (updErr) throw updErr;
+          } else {
+            const { error: insErr } = await supabase.from('dine_in_orders').insert({
+              shop_id: shopId,
+              table_label: op.tableLabel,
+              guest_count: op.guestCount ?? 2,
+              customer_name: op.customerName ?? '',
+              customer_phone: op.customerPhone ?? '',
+              note: op.note ?? '',
+              items: op.items ?? [],
+              status: 'open',
+            });
+            if (insErr) throw insErr;
+          }
+        }
+      }
+      syncedCount += 1;
+    } catch (err) {
+      remaining.push(op);
+      if (isLikelyNetworkError(err)) {
+        remaining.push(...queue.slice(i + 1));
+        break;
+      }
+    }
+  }
+
+  writeOfflineDineInQueue(shopId, remaining);
+  return { syncedCount, remainingCount: remaining.length };
+}
+
 export async function loadOpenTableOrders(shopId: string): Promise<DineInOrder[]> {
   const local = readLocalOrders(shopId);
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return local;
+  }
+  const syncRes = await syncOfflineDineInOps(shopId);
+  if (syncRes.remainingCount > 0) {
+    return local;
+  }
+
   const { data, error } = await supabase
     .from('dine_in_orders')
     .select('*')
@@ -135,6 +230,25 @@ export async function saveTableOrder(input: SaveTableOrderInput): Promise<{
     updated_at: now,
   };
 
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const next = [
+      fallbackOrder,
+      ...readLocalOrders(input.shopId).filter((o) => o.table_label !== input.tableLabel),
+    ];
+    writeLocalOrders(input.shopId, next);
+    enqueueOfflineDineInOp(input.shopId, {
+      kind: 'upsert',
+      tableLabel: input.tableLabel,
+      guestCount: safeGuests,
+      customerName: cleanCustomer,
+      customerPhone: cleanPhone,
+      note: cleanNote,
+      items: input.items,
+      updatedAt: now,
+    });
+    return { order: fallbackOrder, error: null };
+  }
+
   const { data: existingRow, error: lookupErr } = await supabase
     .from('dine_in_orders')
     .select('id, created_at')
@@ -144,12 +258,24 @@ export async function saveTableOrder(input: SaveTableOrderInput): Promise<{
     .maybeSingle();
 
   if (lookupErr) {
-    if (isMissingDineInTableError(lookupErr)) {
+    if (isMissingDineInTableError(lookupErr) || isLikelyNetworkError(lookupErr)) {
       const next = [
         fallbackOrder,
         ...readLocalOrders(input.shopId).filter((o) => o.table_label !== input.tableLabel),
       ];
       writeLocalOrders(input.shopId, next);
+      if (isLikelyNetworkError(lookupErr)) {
+        enqueueOfflineDineInOp(input.shopId, {
+          kind: 'upsert',
+          tableLabel: input.tableLabel,
+          guestCount: safeGuests,
+          customerName: cleanCustomer,
+          customerPhone: cleanPhone,
+          note: cleanNote,
+          items: input.items,
+          updatedAt: now,
+        });
+      }
       return { order: fallbackOrder, error: null };
     }
     return { order: fallbackOrder, error: lookupErr.message };
@@ -171,6 +297,24 @@ export async function saveTableOrder(input: SaveTableOrderInput): Promise<{
       .select()
       .single();
     if (updErr) {
+      if (isLikelyNetworkError(updErr)) {
+        const next = [
+          fallbackOrder,
+          ...readLocalOrders(input.shopId).filter((o) => o.table_label !== input.tableLabel),
+        ];
+        writeLocalOrders(input.shopId, next);
+        enqueueOfflineDineInOp(input.shopId, {
+          kind: 'upsert',
+          tableLabel: input.tableLabel,
+          guestCount: safeGuests,
+          customerName: cleanCustomer,
+          customerPhone: cleanPhone,
+          note: cleanNote,
+          items: input.items,
+          updatedAt: now,
+        });
+        return { order: fallbackOrder, error: null };
+      }
       return { order: fallbackOrder, error: updErr.message };
     }
     savedRow = data as Record<string, unknown>;
@@ -190,6 +334,24 @@ export async function saveTableOrder(input: SaveTableOrderInput): Promise<{
       .select()
       .single();
     if (insErr) {
+      if (isLikelyNetworkError(insErr)) {
+        const next = [
+          fallbackOrder,
+          ...readLocalOrders(input.shopId).filter((o) => o.table_label !== input.tableLabel),
+        ];
+        writeLocalOrders(input.shopId, next);
+        enqueueOfflineDineInOp(input.shopId, {
+          kind: 'upsert',
+          tableLabel: input.tableLabel,
+          guestCount: safeGuests,
+          customerName: cleanCustomer,
+          customerPhone: cleanPhone,
+          note: cleanNote,
+          items: input.items,
+          updatedAt: now,
+        });
+        return { order: fallbackOrder, error: null };
+      }
       return { order: fallbackOrder, error: insErr.message };
     }
     savedRow = data as Record<string, unknown>;
@@ -226,15 +388,37 @@ export async function closeTableOrder(
   const remaining = readLocalOrders(shopId).filter((o) => o.table_label !== tableLabel);
   writeLocalOrders(shopId, remaining);
 
+  const now = new Date().toISOString();
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    enqueueOfflineDineInOp(shopId, {
+      kind: 'close',
+      tableLabel,
+      closeStatus: status,
+      updatedAt: now,
+    });
+    return null;
+  }
+
   const { error } = await supabase
     .from('dine_in_orders')
-    .update({ status, updated_at: new Date().toISOString() })
+    .update({ status, updated_at: now })
     .eq('shop_id', shopId)
     .eq('table_label', tableLabel)
     .eq('status', 'open');
 
-  if (error && !isMissingDineInTableError(error)) {
-    return error.message;
+  if (error) {
+    if (isLikelyNetworkError(error)) {
+      enqueueOfflineDineInOp(shopId, {
+        kind: 'close',
+        tableLabel,
+        closeStatus: status,
+        updatedAt: now,
+      });
+      return null;
+    }
+    if (!isMissingDineInTableError(error)) {
+      return error.message;
+    }
   }
   return null;
 }

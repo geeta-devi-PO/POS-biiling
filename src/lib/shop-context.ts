@@ -23,6 +23,10 @@ export interface ShopContextValue {
   refreshShop: () => Promise<void>;
   updateShop: (values: ShopUpdateValues) => Promise<string | null>;
   signOut: () => Promise<void>;
+  isOnline: boolean;
+  pendingOfflineCount: number;
+  syncingOffline: boolean;
+  syncOfflineNow: () => Promise<void>;
 }
 
 export const ShopContext = createContext<ShopContextValue>({
@@ -34,6 +38,10 @@ export const ShopContext = createContext<ShopContextValue>({
   refreshShop: async () => { },
   updateShop: async () => null,
   signOut: async () => { },
+  isOnline: true,
+  pendingOfflineCount: 0,
+  syncingOffline: false,
+  syncOfflineNow: async () => { },
 });
 
 export function useShop() {

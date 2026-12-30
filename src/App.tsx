@@ -12,8 +12,26 @@ import {
   Settings as SettingsIcon,
   ShoppingCart,
   Store,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { syncQueuedBillsForShop } from '@/lib/db';
+import { syncOfflineDineInOps } from '@/lib/dine-in';
+import {
+  cacheBills,
+  cacheProducts,
+  cacheShop,
+  clearOfflineShopSettingsPatch,
+  getTotalPendingOfflineCount,
+  isLikelyNetworkError,
+  mergeWithOfflineBills,
+  readCachedBills,
+  readCachedProducts,
+  readCachedShop,
+  readOfflineShopSettingsPatch,
+  saveOfflineShopSettingsPatch,
+} from '@/lib/offline-pos';
 import type { Bill, PosBillConfig, Product, Shop, ShopType } from '@/lib/types';
 import { ShopContext, type ShopContextValue, type ShopUpdateValues } from '@/lib/shop-context';
 import { DEFAULT_POS_BILL_CONFIG, resolvePosBillConfig } from '@/lib/pos-bill-config';
@@ -139,6 +157,12 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [shopLoading, setShopLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine !== false : true
+  );
+  const [pendingOfflineCount, setPendingOfflineCount] = useState(0);
+  const [syncingOffline, setSyncingOffline] = useState(false);
+  const [syncSuccessNotice, setSyncSuccessNotice] = useState<string | null>(null);
   const dbShopColumnsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -225,175 +249,231 @@ export default function App() {
   }, [isAdminRoute, session, verifyAdmin]);
 
   const refreshShop = useCallback(async () => {
-    const { data: shopId, error: rpcErr } = await supabase.rpc(
-      'ensure_shop_for_current_user'
-    );
-    if (rpcErr) {
-      setError(rpcErr.message);
+    const applyOfflineShopFallback = (fallbackErrMsg?: string): boolean => {
+      const cached = readCachedShop();
+      if (!cached) {
+        if (fallbackErrMsg) setError(fallbackErrMsg);
+        return false;
+      }
+      setShop(cached);
+      setProducts(mergeProductExtras(readCachedProducts(cached.id), cached.id));
+      setBills(mergeWithOfflineBills(readCachedBills(cached.id), cached.id));
+      setPendingOfflineCount(getTotalPendingOfflineCount(cached.id));
+      setError(null);
+      setLoading(false);
       setShopLoading(false);
+      return true;
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      applyOfflineShopFallback('Offline and no cached shop found. Connect once to load your store.');
       return;
     }
-    const { data, error: err } = await supabase
-      .from('shops')
-      .select('*')
-      .eq('id', shopId)
-      .maybeSingle();
-    if (err) {
-      setError(err.message);
-    } else if (data) {
-      let row = data as Shop & Record<string, unknown>;
-      dbShopColumnsRef.current = new Set(Object.keys(row));
-      const localExtras = readLocalShopExtras(row.id);
 
-      // Sync signup metadata if the DB trigger created the shop before the migration ran
-      const syncKey = `pos_shop_meta_synced_${row.id}`;
-      const alreadySynced = (() => {
-        try {
-          return localStorage.getItem(syncKey) === '1';
-        } catch {
-          return false;
-        }
-      })();
-      const needsConsentSync = 'terms_accepted' in row && !row.terms_accepted;
-      if (!alreadySynced || needsConsentSync) {
-        const { data: userData } = await supabase.auth.getUser();
-        const meta = (userData.user?.user_metadata ?? {}) as {
-          shop_name?: string;
-          shop_type?: string;
-          phone?: string;
-          address?: string;
-          terms_accepted?: boolean;
-          terms_version?: string;
-          privacy_version?: string;
-          terms_accepted_at?: string;
-          consent_details?: Record<string, unknown>;
-        };
-        const metaName = meta.shop_name?.trim();
-        const metaType = meta.shop_type ? normalizeShopType(meta.shop_type) : null;
-        const metaPhone = meta.phone?.trim() || null;
-        const metaAddress = meta.address?.trim() || null;
-
-        const patch: Record<string, unknown> = {};
-        if (!alreadySynced) {
-          if (metaName && (row.name === 'Bai Behen Dosa' || row.name === 'My Shop')) {
-            patch.name = metaName;
-          }
-          if ('shop_type' in row && metaType && row.shop_type === 'restaurant') {
-            patch.shop_type = metaType;
-          }
-          if ('phone' in row && !row.phone && metaPhone) patch.phone = metaPhone;
-          if ('address' in row && !row.address && metaAddress) patch.address = metaAddress;
-        }
-        if (needsConsentSync && meta.terms_accepted === true) {
-          patch.terms_accepted = true;
-          if (meta.terms_version) patch.terms_version = meta.terms_version;
-          if ('privacy_version' in row && (meta.privacy_version || meta.terms_version)) {
-            patch.privacy_version = meta.privacy_version || meta.terms_version;
-          }
-          patch.terms_accepted_at = meta.terms_accepted_at || new Date().toISOString();
-          if ('consent_details' in row && meta.consent_details) {
-            patch.consent_details = meta.consent_details;
-          }
-        }
-
-        if (Object.keys(patch).length > 0) {
-          const { data: updated } = await supabase
-            .from('shops')
-            .update(patch)
-            .eq('id', row.id)
-            .select()
-            .maybeSingle();
-          if (updated) row = updated as Shop & Record<string, unknown>;
-        }
-
-        if (
-          !alreadySynced &&
-          ((metaPhone && !('phone' in row)) ||
-            (metaAddress && !('address' in row)) ||
-            (metaType && !('shop_type' in row)))
-        ) {
-          writeLocalShopExtras(row.id, {
-            phone: localExtras.phone ?? metaPhone,
-            address: localExtras.address ?? metaAddress,
-            shop_type: localExtras.shop_type ?? metaType,
-          });
-        }
-        try {
-          localStorage.setItem(syncKey, '1');
-        } catch {
-          // Ignore storage errors
-        }
+    try {
+      const { data: shopId, error: rpcErr } = await supabase.rpc(
+        'ensure_shop_for_current_user'
+      );
+      if (rpcErr) {
+        if (isLikelyNetworkError(rpcErr) && applyOfflineShopFallback()) return;
+        setError(rpcErr.message);
+        setShopLoading(false);
+        return;
       }
+      const { data, error: err } = await supabase
+        .from('shops')
+        .select('*')
+        .eq('id', shopId)
+        .maybeSingle();
+      if (err) {
+        if (isLikelyNetworkError(err) && applyOfflineShopFallback()) return;
+        setError(err.message);
+      } else if (data) {
+        let row = data as Shop & Record<string, unknown>;
+        dbShopColumnsRef.current = new Set(Object.keys(row));
+        const localExtras = readLocalShopExtras(row.id);
 
-      const latestExtras = readLocalShopExtras(row.id);
-      setShop({
-        ...row,
-        shop_type:
-          'shop_type' in row
-            ? normalizeShopType(row.shop_type as string | undefined)
-            : (latestExtras.shop_type ?? 'restaurant'),
-        gst_number: 'gst_number' in row ? row.gst_number : latestExtras.gst_number,
-        fssai_number: 'fssai_number' in row ? row.fssai_number : latestExtras.fssai_number,
-        kot_enabled: 'kot_enabled' in row ? Boolean(row.kot_enabled) : latestExtras.kot_enabled,
-        pos_font_size:
-          'pos_font_size' in row && typeof row.pos_font_size === 'number'
-            ? row.pos_font_size
-            : latestExtras.pos_font_size,
-        dine_in_enabled:
-          'dine_in_enabled' in row ? Boolean(row.dine_in_enabled) : latestExtras.dine_in_enabled,
-        dine_in_tables:
-          'dine_in_tables' in row && typeof row.dine_in_tables === 'number'
-            ? row.dine_in_tables
-            : latestExtras.dine_in_tables,
-        pos_bill_config: resolvePosBillConfig(
-          'pos_bill_config' in row && row.pos_bill_config
-            ? (row.pos_bill_config as Partial<PosBillConfig>)
-            : latestExtras.pos_bill_config
-        ),
-        phone: 'phone' in row ? row.phone : latestExtras.phone,
-        address: 'address' in row ? row.address : latestExtras.address,
-      });
-    } else {
-      setShop(null);
+        // Sync signup metadata if the DB trigger created the shop before the migration ran
+        const syncKey = `pos_shop_meta_synced_${row.id}`;
+        const alreadySynced = (() => {
+          try {
+            return localStorage.getItem(syncKey) === '1';
+          } catch {
+            return false;
+          }
+        })();
+        const needsConsentSync = 'terms_accepted' in row && !row.terms_accepted;
+        if (!alreadySynced || needsConsentSync) {
+          const { data: userData } = await supabase.auth.getUser();
+          const meta = (userData.user?.user_metadata ?? {}) as {
+            shop_name?: string;
+            shop_type?: string;
+            phone?: string;
+            address?: string;
+            terms_accepted?: boolean;
+            terms_version?: string;
+            privacy_version?: string;
+            terms_accepted_at?: string;
+            consent_details?: Record<string, unknown>;
+          };
+          const metaName = meta.shop_name?.trim();
+          const metaType = meta.shop_type ? normalizeShopType(meta.shop_type) : null;
+          const metaPhone = meta.phone?.trim() || null;
+          const metaAddress = meta.address?.trim() || null;
+
+          const patch: Record<string, unknown> = {};
+          if (!alreadySynced) {
+            if (metaName && (row.name === 'Bai Behen Dosa' || row.name === 'My Shop')) {
+              patch.name = metaName;
+            }
+            if ('shop_type' in row && metaType && row.shop_type === 'restaurant') {
+              patch.shop_type = metaType;
+            }
+            if ('phone' in row && !row.phone && metaPhone) patch.phone = metaPhone;
+            if ('address' in row && !row.address && metaAddress) patch.address = metaAddress;
+          }
+          if (needsConsentSync && meta.terms_accepted === true) {
+            patch.terms_accepted = true;
+            if (meta.terms_version) patch.terms_version = meta.terms_version;
+            if ('privacy_version' in row && (meta.privacy_version || meta.terms_version)) {
+              patch.privacy_version = meta.privacy_version || meta.terms_version;
+            }
+            patch.terms_accepted_at = meta.terms_accepted_at || new Date().toISOString();
+            if ('consent_details' in row && meta.consent_details) {
+              patch.consent_details = meta.consent_details;
+            }
+          }
+
+          if (Object.keys(patch).length > 0) {
+            const { data: updated } = await supabase
+              .from('shops')
+              .update(patch)
+              .eq('id', row.id)
+              .select()
+              .maybeSingle();
+            if (updated) row = updated as Shop & Record<string, unknown>;
+          }
+
+          if (
+            !alreadySynced &&
+            ((metaPhone && !('phone' in row)) ||
+              (metaAddress && !('address' in row)) ||
+              (metaType && !('shop_type' in row)))
+          ) {
+            writeLocalShopExtras(row.id, {
+              phone: localExtras.phone ?? metaPhone,
+              address: localExtras.address ?? metaAddress,
+              shop_type: localExtras.shop_type ?? metaType,
+            });
+          }
+          try {
+            localStorage.setItem(syncKey, '1');
+          } catch {
+            // Ignore storage errors
+          }
+        }
+
+        const latestExtras = readLocalShopExtras(row.id);
+        const resolvedShop: Shop = {
+          ...row,
+          shop_type:
+            'shop_type' in row
+              ? normalizeShopType(row.shop_type as string | undefined)
+              : (latestExtras.shop_type ?? 'restaurant'),
+          gst_number: 'gst_number' in row ? row.gst_number : latestExtras.gst_number,
+          fssai_number: 'fssai_number' in row ? row.fssai_number : latestExtras.fssai_number,
+          kot_enabled: 'kot_enabled' in row ? Boolean(row.kot_enabled) : latestExtras.kot_enabled,
+          pos_font_size:
+            'pos_font_size' in row && typeof row.pos_font_size === 'number'
+              ? row.pos_font_size
+              : latestExtras.pos_font_size,
+          dine_in_enabled:
+            'dine_in_enabled' in row ? Boolean(row.dine_in_enabled) : latestExtras.dine_in_enabled,
+          dine_in_tables:
+            'dine_in_tables' in row && typeof row.dine_in_tables === 'number'
+              ? row.dine_in_tables
+              : latestExtras.dine_in_tables,
+          pos_bill_config: resolvePosBillConfig(
+            'pos_bill_config' in row && row.pos_bill_config
+              ? (row.pos_bill_config as Partial<PosBillConfig>)
+              : latestExtras.pos_bill_config
+          ),
+          phone: 'phone' in row ? row.phone : latestExtras.phone,
+          address: 'address' in row ? row.address : latestExtras.address,
+        };
+        cacheShop(resolvedShop);
+        setShop(resolvedShop);
+        setPendingOfflineCount(getTotalPendingOfflineCount(resolvedShop.id));
+      } else {
+        setShop(null);
+      }
+      setShopLoading(false);
+    } catch (caught) {
+      if (isLikelyNetworkError(caught) && applyOfflineShopFallback()) return;
+      setError(
+        caught instanceof Error ? caught.message : 'Unable to load your workspace.'
+      );
+      setShopLoading(false);
     }
-    setShopLoading(false);
   }, []);
+
+  const persistShopValuesRemote = useCallback(
+    async (
+      shopId: string,
+      values: Record<string, unknown>
+    ): Promise<string | null> => {
+      const { error: err } = await supabase
+        .from('shops')
+        .update(values)
+        .eq('id', shopId);
+      if (!err) return null;
+
+      const missingExtraCol =
+        err.code === 'PGRST204' ||
+        /gst_number|fssai_number|kot_enabled|pos_font_size|dine_in_enabled|dine_in_tables|pos_bill_config/i.test(
+          err.message
+        );
+      if (!missingExtraCol) return err.message;
+
+      const cols = dbShopColumnsRef.current;
+      const corePayload: Record<string, unknown> = {
+        currency_code: values.currency_code,
+        currency_symbol: values.currency_symbol,
+        tax_rate: values.tax_rate,
+      };
+      if (cols.has('gst_number')) corePayload.gst_number = values.gst_number;
+      if (cols.has('fssai_number')) corePayload.fssai_number = values.fssai_number;
+      if (cols.has('kot_enabled')) corePayload.kot_enabled = values.kot_enabled;
+      if (cols.has('pos_font_size')) corePayload.pos_font_size = values.pos_font_size;
+      if (cols.has('dine_in_enabled')) corePayload.dine_in_enabled = values.dine_in_enabled;
+      if (cols.has('dine_in_tables')) corePayload.dine_in_tables = values.dine_in_tables;
+      if (cols.has('pos_bill_config')) corePayload.pos_bill_config = values.pos_bill_config;
+
+      const { error: coreErr } = await supabase
+        .from('shops')
+        .update(corePayload)
+        .eq('id', shopId);
+      if (coreErr) return coreErr.message;
+
+      writeLocalShopExtras(shopId, {
+        gst_number: (values.gst_number as string | null) ?? null,
+        fssai_number: (values.fssai_number as string | null) ?? null,
+        kot_enabled: Boolean(values.kot_enabled),
+        pos_font_size: typeof values.pos_font_size === 'number' ? values.pos_font_size : 12,
+        dine_in_enabled: Boolean(values.dine_in_enabled),
+        dine_in_tables: typeof values.dine_in_tables === 'number' ? values.dine_in_tables : 8,
+        pos_bill_config: values.pos_bill_config as PosBillConfig | null,
+      });
+      return null;
+    },
+    []
+  );
 
   const updateShop = useCallback(
     async (values: ShopUpdateValues): Promise<string | null> => {
       if (!shop) return 'No shop found.';
-      const { error: err } = await supabase
-        .from('shops')
-        .update(values)
-        .eq('id', shop.id);
-      if (err) {
-        const missingExtraCol =
-          err.code === 'PGRST204' ||
-        /gst_number|fssai_number|kot_enabled|pos_font_size|dine_in_enabled|dine_in_tables|pos_bill_config/i.test(
-          err.message
-        );
-        if (!missingExtraCol) return err.message;
 
-        const cols = dbShopColumnsRef.current;
-        const corePayload: Record<string, unknown> = {
-          currency_code: values.currency_code,
-          currency_symbol: values.currency_symbol,
-          tax_rate: values.tax_rate,
-        };
-        if (cols.has('gst_number')) corePayload.gst_number = values.gst_number;
-        if (cols.has('fssai_number')) corePayload.fssai_number = values.fssai_number;
-        if (cols.has('kot_enabled')) corePayload.kot_enabled = values.kot_enabled;
-        if (cols.has('pos_font_size')) corePayload.pos_font_size = values.pos_font_size;
-        if (cols.has('dine_in_enabled')) corePayload.dine_in_enabled = values.dine_in_enabled;
-        if (cols.has('dine_in_tables')) corePayload.dine_in_tables = values.dine_in_tables;
-        if (cols.has('pos_bill_config')) corePayload.pos_bill_config = values.pos_bill_config;
-
-        const { error: coreErr } = await supabase
-          .from('shops')
-          .update(corePayload)
-          .eq('id', shop.id);
-        if (coreErr) return coreErr.message;
-
+      const queueLocally = () => {
         writeLocalShopExtras(shop.id, {
           gst_number: values.gst_number,
           fssai_number: values.fssai_number,
@@ -403,11 +483,42 @@ export default function App() {
           dine_in_tables: values.dine_in_tables,
           pos_bill_config: values.pos_bill_config,
         });
+        const localShop: Shop = { ...shop, ...values };
+        cacheShop(localShop);
+        setShop(localShop);
+        saveOfflineShopSettingsPatch(shop.id, values as unknown as Record<string, unknown>);
+        setPendingOfflineCount(getTotalPendingOfflineCount(shop.id));
+      };
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        queueLocally();
+        return null;
       }
-      await refreshShop();
-      return null;
+
+      try {
+        const errMsg = await persistShopValuesRemote(
+          shop.id,
+          values as unknown as Record<string, unknown>
+        );
+        if (errMsg) {
+          if (isLikelyNetworkError(errMsg)) {
+            queueLocally();
+            return null;
+          }
+          return errMsg;
+        }
+        clearOfflineShopSettingsPatch(shop.id);
+        await refreshShop();
+        return null;
+      } catch (caught) {
+        if (isLikelyNetworkError(caught)) {
+          queueLocally();
+          return null;
+        }
+        return caught instanceof Error ? caught.message : 'Could not update settings.';
+      }
     },
-    [shop, refreshShop]
+    [shop, persistShopValuesRemote, refreshShop]
   );
 
   const signOut = useCallback(async () => {
@@ -422,20 +533,154 @@ export default function App() {
   }, [isAdminRoute, session, refreshShop]);
 
   const refresh = useCallback(async () => {
-    const [productsRes, billsRes] = await Promise.all([
-      supabase.from('products').select('*').order('name'),
-      supabase
-        .from('bills')
-        .select('*, bill_items(*)')
-        .order('created_at', { ascending: false })
-        .limit(200),
-    ]);
-    if (productsRes.error) setError(productsRes.error.message);
-    else setProducts(mergeProductExtras((productsRes.data ?? []) as Product[], shop?.id));
-    if (billsRes.error) setError(billsRes.error.message);
-    else setBills((billsRes.data ?? []) as Bill[]);
+    const activeShopId = shop?.id;
+    if (activeShopId) {
+      setPendingOfflineCount(getTotalPendingOfflineCount(activeShopId));
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false && activeShopId) {
+      setProducts(mergeProductExtras(readCachedProducts(activeShopId), activeShopId));
+      setBills(mergeWithOfflineBills(readCachedBills(activeShopId), activeShopId));
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const [productsRes, billsRes] = await Promise.all([
+        supabase.from('products').select('*').order('name'),
+        supabase
+          .from('bills')
+          .select('*, bill_items(*)')
+          .order('created_at', { ascending: false })
+          .limit(200),
+      ]);
+
+      if (productsRes.error) {
+        if (isLikelyNetworkError(productsRes.error) && activeShopId) {
+          setProducts(mergeProductExtras(readCachedProducts(activeShopId), activeShopId));
+          setError(null);
+        } else {
+          setError(productsRes.error.message);
+        }
+      } else {
+        const mergedProducts = mergeProductExtras(
+          (productsRes.data ?? []) as Product[],
+          activeShopId
+        );
+        if (activeShopId) cacheProducts(activeShopId, mergedProducts);
+        setProducts(mergedProducts);
+        setError(null);
+      }
+
+      if (billsRes.error) {
+        if (isLikelyNetworkError(billsRes.error) && activeShopId) {
+          setBills(mergeWithOfflineBills(readCachedBills(activeShopId), activeShopId));
+        } else {
+          setError(billsRes.error.message);
+        }
+      } else {
+        const onlineBills = (billsRes.data ?? []) as Bill[];
+        if (activeShopId) cacheBills(activeShopId, onlineBills);
+        setBills(mergeWithOfflineBills(onlineBills, activeShopId));
+      }
+    } catch (caught) {
+      if (isLikelyNetworkError(caught) && activeShopId) {
+        setProducts(mergeProductExtras(readCachedProducts(activeShopId), activeShopId));
+        setBills(mergeWithOfflineBills(readCachedBills(activeShopId), activeShopId));
+        setError(null);
+      } else {
+        setError(caught instanceof Error ? caught.message : 'Unable to refresh store data.');
+      }
+    }
     setLoading(false);
   }, [shop?.id]);
+
+  const syncOfflineNow = useCallback(async () => {
+    const activeShopId = shop?.id;
+    if (!activeShopId) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const totalBefore = getTotalPendingOfflineCount(activeShopId);
+    if (totalBefore === 0) {
+      setPendingOfflineCount(0);
+      return;
+    }
+
+    setSyncingOffline(true);
+    let totalSynced = 0;
+    try {
+      const pendingShopPatch = readOfflineShopSettingsPatch(activeShopId);
+      if (pendingShopPatch) {
+        try {
+          const shopErr = await persistShopValuesRemote(activeShopId, pendingShopPatch);
+          if (!shopErr) {
+            clearOfflineShopSettingsPatch(activeShopId);
+            totalSynced += 1;
+          }
+        } catch {
+          // Will retry on next reconnect tick
+        }
+      }
+
+      const billRes = await syncQueuedBillsForShop(activeShopId);
+      totalSynced += billRes.syncedCount;
+
+      const dineInRes = await syncOfflineDineInOps(activeShopId);
+      totalSynced += dineInRes.syncedCount;
+
+      const remaining = getTotalPendingOfflineCount(activeShopId);
+      setPendingOfflineCount(remaining);
+
+      if (totalSynced > 0) {
+        await refreshShop();
+        await refresh();
+        setSyncSuccessNotice(
+          `Synced ${totalSynced} offline update${totalSynced === 1 ? '' : 's'} to database.`
+        );
+      }
+    } finally {
+      setSyncingOffline(false);
+    }
+  }, [shop?.id, persistShopValuesRemote, refreshShop, refresh]);
+
+  useEffect(() => {
+    if (!syncSuccessNotice) return;
+    const timer = window.setTimeout(() => setSyncSuccessNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [syncSuccessNotice]);
+
+  useEffect(() => {
+    const onOnline = () => {
+      setIsOnline(true);
+      void syncOfflineNow();
+    };
+    const onOffline = () => {
+      setIsOnline(false);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine !== false) {
+        setIsOnline(true);
+        void syncOfflineNow();
+      }
+    };
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [syncOfflineNow]);
+
+  useEffect(() => {
+    if (!isOnline || !shop?.id || pendingOfflineCount === 0) return;
+    void syncOfflineNow();
+    const timer = window.setInterval(() => {
+      void syncOfflineNow();
+    }, 20000);
+    return () => window.clearInterval(timer);
+  }, [isOnline, shop?.id, pendingOfflineCount, syncOfflineNow]);
 
   useEffect(() => {
     if (
@@ -621,6 +866,10 @@ export default function App() {
     refreshShop,
     updateShop,
     signOut,
+    isOnline,
+    pendingOfflineCount,
+    syncingOffline,
+    syncOfflineNow,
   };
 
   if (loading) {
@@ -689,6 +938,12 @@ export default function App() {
               ))}
             </nav>
             <div className="ml-auto flex items-center gap-2">
+              {!isOnline && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/30 text-xs font-medium text-amber-300">
+                  <WifiOff className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Offline Mode</span>
+                </span>
+              )}
               {shop && (
                 <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-lg bg-white/10 border border-white/10 text-xs font-medium text-emerald-300">
                   {shop.currency_symbol} {shop.currency_code}
@@ -704,6 +959,61 @@ export default function App() {
             </div>
           </div>
         </header>
+
+        {(!isOnline || pendingOfflineCount > 0 || syncSuccessNotice) && (
+          <div
+            role="status"
+            className={`border-b px-4 sm:px-6 py-2 text-xs font-medium ${
+              !isOnline
+                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                : pendingOfflineCount > 0
+                  ? 'bg-sky-50 border-sky-200 text-sky-900'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+            }`}
+          >
+            <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                {!isOnline ? (
+                  <WifiOff className="w-4 h-4 text-amber-600 shrink-0" />
+                ) : (
+                  <Wifi
+                    className={`w-4 h-4 shrink-0 ${
+                      pendingOfflineCount > 0 ? 'text-sky-600' : 'text-emerald-600'
+                    }`}
+                  />
+                )}
+                <span>
+                  {!isOnline
+                    ? `Internet disconnected — Bills continue to print & save locally${
+                        pendingOfflineCount > 0
+                          ? ` (${pendingOfflineCount} pending DB sync)`
+                          : ''
+                      }.`
+                    : pendingOfflineCount > 0
+                      ? syncingOffline
+                        ? `Back online — syncing ${pendingOfflineCount} offline record${
+                            pendingOfflineCount === 1 ? '' : 's'
+                          } to database...`
+                        : `${pendingOfflineCount} offline record${
+                            pendingOfflineCount === 1 ? '' : 's'
+                          } waiting to sync to database.`
+                      : syncSuccessNotice}
+                </span>
+              </div>
+              {pendingOfflineCount > 0 && isOnline && (
+                <button
+                  type="button"
+                  disabled={syncingOffline}
+                  onClick={() => void syncOfflineNow()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3 h-3 ${syncingOffline ? 'animate-spin' : ''}`} />
+                  {syncingOffline ? 'Syncing...' : `Sync Now (${pendingOfflineCount})`}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         <main
           className={`flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 ${

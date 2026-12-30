@@ -9,6 +9,11 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import {
+  isLikelyNetworkError,
+  mergeWithOfflineBills,
+  readCachedBills,
+} from '@/lib/offline-pos';
 import type { Bill } from '@/lib/types';
 import { classifyBillOrderType } from '@/lib/dine-in';
 import { printKot, printReceipt } from '@/lib/print-receipt';
@@ -34,24 +39,45 @@ export default function OrderHistory() {
     let cancelled = false;
     (async () => {
       setLoading(true);
-      const { data, error: err } = await supabase
-        .from('bills')
-        .select('*, bill_items(*)')
-        .order('created_at', { ascending: false })
-        .limit(1000);
-      if (cancelled) return;
-      if (err) {
-        setError(err.message);
-      } else {
-        setBills((data ?? []) as Bill[]);
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setBills(mergeWithOfflineBills(shop?.id ? readCachedBills(shop.id) : [], shop?.id));
         setError(null);
+        setLoading(false);
+        return;
+      }
+      try {
+        const { data, error: err } = await supabase
+          .from('bills')
+          .select('*, bill_items(*)')
+          .order('created_at', { ascending: false })
+          .limit(1000);
+        if (cancelled) return;
+        if (err) {
+          if (isLikelyNetworkError(err)) {
+            setBills(mergeWithOfflineBills(shop?.id ? readCachedBills(shop.id) : [], shop?.id));
+            setError(null);
+          } else {
+            setError(err.message);
+          }
+        } else {
+          setBills(mergeWithOfflineBills((data ?? []) as Bill[], shop?.id));
+          setError(null);
+        }
+      } catch (caught) {
+        if (cancelled) return;
+        if (isLikelyNetworkError(caught)) {
+          setBills(mergeWithOfflineBills(shop?.id ? readCachedBills(shop.id) : [], shop?.id));
+          setError(null);
+        } else {
+          setError(caught instanceof Error ? caught.message : 'Unable to load order history.');
+        }
       }
       setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [shop?.id]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

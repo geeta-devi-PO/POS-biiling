@@ -11,6 +11,11 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import {
+  isLikelyNetworkError,
+  mergeWithOfflineBills,
+  readCachedBills,
+} from '@/lib/offline-pos';
 import type { Bill, BillItem } from '@/lib/types';
 import {
   printA4Bill,
@@ -101,31 +106,61 @@ function SalesContent() {
 
   useEffect(() => {
     (async () => {
-      const { data, error: err } = await supabase
-        .from('bills')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(200);
-      if (err) setError(err.message);
-      else {
-        setBills((data ?? []) as Bill[]);
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setBills(mergeWithOfflineBills(shop?.id ? readCachedBills(shop.id) : [], shop?.id));
         setError(null);
+        setLoading(false);
+        return;
+      }
+      try {
+        const { data, error: err } = await supabase
+          .from('bills')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(200);
+        if (err) {
+          if (isLikelyNetworkError(err)) {
+            setBills(mergeWithOfflineBills(shop?.id ? readCachedBills(shop.id) : [], shop?.id));
+            setError(null);
+          } else {
+            setError(err.message);
+          }
+        } else {
+          setBills(mergeWithOfflineBills((data ?? []) as Bill[], shop?.id));
+          setError(null);
+        }
+      } catch (caught) {
+        if (isLikelyNetworkError(caught)) {
+          setBills(mergeWithOfflineBills(shop?.id ? readCachedBills(shop.id) : [], shop?.id));
+          setError(null);
+        } else {
+          setError(caught instanceof Error ? caught.message : 'Unable to load sales.');
+        }
       }
       setLoading(false);
     })();
-  }, []);
+  }, [shop?.id]);
 
   async function openBill(bill: Bill) {
     setSelected(bill);
+    if (bill.id.startsWith('offline-') || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      setItems(bill.bill_items ?? []);
+      setLoadingItems(false);
+      return;
+    }
     setLoadingItems(true);
-    const { data, error: err } = await supabase
-      .from('bill_items')
-      .select('*')
-      .eq('bill_id', bill.id);
-    if (err) {
-      setItems([]);
-    } else {
-      setItems((data ?? []) as BillItem[]);
+    try {
+      const { data, error: err } = await supabase
+        .from('bill_items')
+        .select('*')
+        .eq('bill_id', bill.id);
+      if (err) {
+        setItems(bill.bill_items ?? []);
+      } else {
+        setItems((data ?? []) as BillItem[]);
+      }
+    } catch {
+      setItems(bill.bill_items ?? []);
     }
     setLoadingItems(false);
   }

@@ -729,7 +729,7 @@ export default function Billing({
       };
       const priorTokens = collectCartKotTokens(cart);
       const pendingAtCheckout = pendingKotItems;
-      const bill = await checkout(cart, payload);
+      const bill = await checkout(cart, payload, shop?.id);
       setReceiptKotItems(pendingAtCheckout);
       setReceiptKotTokens(priorTokens);
       if (priorTokens.length > 0) {
@@ -954,6 +954,11 @@ export default function Billing({
             </div>
             <h2 className="text-xl font-semibold">Sale Complete</h2>
             <p className="text-emerald-300 text-sm mt-1">{receipt.bill_number}</p>
+            {receipt.id.startsWith('offline-') && (
+              <span className="inline-block mt-2 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-200 text-[11px] font-medium">
+                Saved Offline &middot; Queued for Auto-Sync
+              </span>
+            )}
           </div>
           <div className="p-6 space-y-1 text-sm">
             {(shop?.gst_number || shop?.fssai_number) && (
