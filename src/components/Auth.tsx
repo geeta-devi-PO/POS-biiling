@@ -397,16 +397,31 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      {/* Top Global Navigation + Hero */}
+      {/* Top Global Navigation + Animated Hero Banner */}
       <div className="relative overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 text-white">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-20"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at 15% 20%, rgba(16, 185, 129, 0.45), transparent 40%), radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.3), transparent 35%)',
-          }}
-        />
+        {/* Animated Aurora Orbs & Subtle Architectural Grid */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div
+            className="animate-bb-aurora absolute -top-24 -left-16 w-[420px] h-[420px] rounded-full opacity-30 blur-3xl"
+            style={{ background: 'radial-gradient(circle, rgba(16,185,129,0.55), transparent 70%)' }}
+          />
+          <div
+            className="animate-bb-aurora-reverse absolute -top-12 right-0 w-[380px] h-[380px] rounded-full opacity-25 blur-3xl"
+            style={{ background: 'radial-gradient(circle, rgba(56,189,248,0.48), transparent 70%)' }}
+          />
+          <div
+            className="animate-bb-aurora absolute bottom-0 left-1/3 w-[340px] h-[340px] rounded-full opacity-20 blur-3xl"
+            style={{ background: 'radial-gradient(circle, rgba(52,211,153,0.4), transparent 70%)' }}
+          />
+          <div
+            className="absolute inset-0 opacity-[0.06]"
+            style={{
+              backgroundImage:
+                'linear-gradient(to right, rgba(255,255,255,0.45) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.45) 1px, transparent 1px)',
+              backgroundSize: '44px 44px',
+            }}
+          />
+        </div>
 
         <header className="relative z-10 border-b border-white/10 backdrop-blur-sm">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
@@ -471,15 +486,21 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
         </header>
 
         <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 lg:py-20">
-          <div className="max-w-4xl space-y-7">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 text-xs font-medium">
+          <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_440px] gap-10 lg:gap-12 items-center">
+            {/* Left Animated Banner Copy & Live Aggregate Stats */}
+            <div className="space-y-6">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-medium backdrop-blur-sm">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                </span>
                 <Globe className="w-3.5 h-3.5" />
                 <span>Global Cloud POS &amp; Inventory Platform</span>
               </div>
 
-              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-semibold tracking-tight leading-[1.1] text-white">
+              <h1 className="text-3xl sm:text-5xl lg:text-[54px] font-semibold tracking-tight leading-[1.08] text-white">
                 Cloud{' '}
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-sky-300">
+                <span className="animate-bb-shimmer text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 via-teal-200 to-sky-300">
                   POS, Billing &amp; Inventory
                 </span>{' '}
                 for modern commerce.
@@ -491,40 +512,12 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                 inventory control.
               </p>
 
-              {/* Hero Action Buttons */}
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={() => openAuthModal('signin')}
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-semibold transition-all shadow-lg shadow-emerald-500/25"
-                >
-                  <LogIn className="w-4 h-4" />
-                  <span>Sign In</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openAuthModal('signup')}
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-sm font-semibold transition-all"
-                >
-                  <Sparkles className="w-4 h-4 text-emerald-300" />
-                  <span>Create Free Shop Account</span>
-                </button>
-                <a
-                  href="#downloads"
-                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-sm font-medium transition-colors"
-                >
-                  <Download className="w-4 h-4 text-emerald-300" />
-                  <span>Download Apps</span>
-                </a>
-              </div>
-
               {/* Supported Currencies Strip */}
               <div className="flex flex-wrap items-center gap-2">
                 {GLOBAL_CURRENCIES.map((cur) => (
                   <span
                     key={cur}
-                    className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs font-medium text-slate-200"
+                    className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 hover:border-emerald-400/40 hover:bg-white/10 text-xs font-medium text-slate-200 transition-colors"
                   >
                     {cur}
                   </span>
@@ -532,8 +525,8 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
               </div>
 
               {/* Live Aggregate Platform Stats Strip */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-3xl">
-                <div className="rounded-2xl bg-emerald-500/10 border border-emerald-400/25 px-4 py-3 backdrop-blur-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl">
+                <div className="rounded-2xl bg-emerald-500/10 border border-emerald-400/25 hover:border-emerald-400/50 px-4 py-3.5 backdrop-blur-md transition-all hover:-translate-y-0.5">
                   <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
                     <Users className="w-3.5 h-3.5" />
                     <span>Total Clients Till Now</span>
@@ -545,7 +538,7 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                     Active storefronts onboarded
                   </p>
                 </div>
-                <div className="rounded-2xl bg-sky-500/10 border border-sky-400/25 px-4 py-3 backdrop-blur-sm">
+                <div className="rounded-2xl bg-sky-500/10 border border-sky-400/25 hover:border-sky-400/50 px-4 py-3.5 backdrop-blur-md transition-all hover:-translate-y-0.5">
                   <div className="flex items-center gap-1.5 text-[11px] font-medium text-sky-300">
                     <Printer className="w-3.5 h-3.5" />
                     <span>Total Bills Printed / Day</span>
@@ -557,7 +550,7 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                     Platform-wide daily aggregate
                   </p>
                 </div>
-                <div className="rounded-2xl bg-amber-500/10 border border-amber-400/25 px-4 py-3 backdrop-blur-sm">
+                <div className="rounded-2xl bg-amber-500/10 border border-amber-400/25 hover:border-amber-400/50 px-4 py-3.5 backdrop-blur-md transition-all hover:-translate-y-0.5">
                   <div className="flex items-center gap-1.5 text-[11px] font-medium text-amber-300">
                     <TrendingDown className="w-3.5 h-3.5" />
                     <span>Save Over Market Apps</span>
@@ -571,45 +564,144 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
                 </div>
               </div>
 
-              {/* Showcase Command Preview Card */}
-                <div className="hidden sm:grid grid-cols-3 gap-3 pt-1 max-w-3xl">
-                  <div className="rounded-2xl bg-white/5 border border-white/10 p-4 backdrop-blur-sm">
-                    <div className="flex items-center gap-2 text-emerald-300 text-xs font-medium mb-1.5">
-                      <Receipt className="w-4 h-4" /> Smart Billing
-                    </div>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      Catalog + Custom Bills with Offer Price &amp; % Discount sync.
-                    </p>
+              {/* Showcase Command Preview Cards */}
+              <div className="hidden sm:grid grid-cols-3 gap-3 max-w-2xl">
+                <div className="rounded-2xl bg-white/5 border border-white/10 hover:border-white/20 p-4 backdrop-blur-sm transition-colors">
+                  <div className="flex items-center gap-2 text-emerald-300 text-xs font-medium mb-1.5">
+                    <Receipt className="w-4 h-4" /> Smart Billing
                   </div>
-                  <div className="rounded-2xl bg-white/5 border border-white/10 p-4 backdrop-blur-sm">
-                    <div className="flex items-center gap-2 text-sky-300 text-xs font-medium mb-1.5">
-                      <ImagePlus className="w-4 h-4" /> Instant Import
-                    </div>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      Extract inventory from supplier bills, Excel sheets, or menus.
-                    </p>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Catalog + Custom Bills with Offer Price &amp; % Discount sync.
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white/5 border border-white/10 hover:border-white/20 p-4 backdrop-blur-sm transition-colors">
+                  <div className="flex items-center gap-2 text-sky-300 text-xs font-medium mb-1.5">
+                    <ImagePlus className="w-4 h-4" /> Instant Import
                   </div>
-                  <div className="rounded-2xl bg-white/5 border border-white/10 p-4 backdrop-blur-sm">
-                    <div className="flex items-center gap-2 text-amber-300 text-xs font-medium mb-1.5">
-                      <Printer className="w-4 h-4" /> Compliance Ready
-                    </div>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      80mm receipts with GSTIN, FSSAI, tax rates, and day-close logs.
-                    </p>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Extract inventory from supplier bills, Excel sheets, or menus.
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white/5 border border-white/10 hover:border-white/20 p-4 backdrop-blur-sm transition-colors">
+                  <div className="flex items-center gap-2 text-amber-300 text-xs font-medium mb-1.5">
+                    <Printer className="w-4 h-4" /> Compliance Ready
                   </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    80mm receipts with GSTIN, FSSAI, tax rates, and day-close logs.
+                  </p>
+                </div>
+              </div>
+
+              <div className="hidden sm:flex items-center gap-6 text-xs text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Isolated per-shop tenant
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Works on desktop &amp; mobile
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Zero hardware lock-in
+                </span>
+              </div>
+            </div>
+
+            {/* Right Column: Cool Animated Live POS & Dual-Printer Showcase Card */}
+            <div className="relative mx-auto w-full max-w-md lg:max-w-none">
+              {/* Outer Ambient Glow */}
+              <div
+                aria-hidden="true"
+                className="absolute -inset-4 rounded-3xl bg-gradient-to-tr from-emerald-500/20 via-sky-500/15 to-amber-500/15 blur-2xl opacity-80"
+              />
+
+              {/* Main Levitating Terminal Showcase Card */}
+              <div className="animate-bb-float relative rounded-3xl border border-white/15 bg-slate-900/80 backdrop-blur-xl shadow-2xl shadow-black/50 overflow-hidden">
+                {/* Animated Laser / Receipt Scan Line */}
+                <div
+                  aria-hidden="true"
+                  className="animate-bb-scan pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-transparent via-emerald-400/15 to-transparent"
+                />
+
+                {/* Card Header */}
+                <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 bg-white/[0.03]">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center">
+                      <Receipt className="w-4 h-4 text-emerald-300" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-white">Live Counter Preview</p>
+                      <p className="text-[11px] text-slate-400">USB &amp; Wi-Fi 80mm POS Sync</p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-semibold text-emerald-300">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    LIVE
+                  </span>
                 </div>
 
-                <div className="hidden sm:flex items-center gap-6 pt-1 text-xs text-slate-400">
-                  <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Isolated per-shop tenant
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Works on desktop &amp; mobile
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Zero setup hardware lock-in
-                  </span>
+                {/* Simulated Live Ticket Items */}
+                <div className="p-5 space-y-3.5">
+                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-2 flex items-center justify-between">
+                      <span className="text-slate-400">Kitchen POS</span>
+                      <span className="text-emerald-300 font-semibold">KOT Token #14</span>
+                    </div>
+                    <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-2 flex items-center justify-between">
+                      <span className="text-slate-400">Desk POS</span>
+                      <span className="text-sky-300 font-semibold">80mm Ready</span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl bg-slate-950/70 border border-white/10 p-3.5 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between text-[11px] text-slate-400 pb-1.5 border-b border-white/10">
+                      <span>SAMPLE COUNTER TICKET</span>
+                      <span className="font-mono text-emerald-300">DINE IN · TABLE 4</span>
+                    </div>
+                    <div className="flex items-center justify-between text-slate-200">
+                      <span>Masala Dosa &times; 2</span>
+                      <span className="font-mono">₹180.00</span>
+                    </div>
+                    <div className="flex items-center justify-between text-slate-200">
+                      <span>Cotton Kurta (L) &times; 1</span>
+                      <span className="font-mono">₹799.00</span>
+                    </div>
+                    <div className="flex items-center justify-between text-slate-200">
+                      <span>Basmati Rice (5 kg) &times; 1</span>
+                      <span className="font-mono">₹460.00</span>
+                    </div>
+                    <div className="pt-2 border-t border-white/10 flex items-center justify-between">
+                      <span className="text-slate-400 font-medium">GST + Offer Applied</span>
+                      <span className="text-base font-semibold text-emerald-300 font-mono">
+                        ₹1,439.00
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Animated Feature Chips */}
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/25 text-[11px] font-medium text-emerald-200">
+                      <Sparkles className="w-3 h-3" /> Voice Billing
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-400/25 text-[11px] font-medium text-sky-200">
+                      <ImagePlus className="w-3 h-3" /> Handwritten OCR
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/25 text-[11px] font-medium text-amber-200">
+                      <ShieldCheck className="w-3 h-3" /> CA Audit GST
+                    </span>
+                  </div>
                 </div>
+              </div>
+
+              {/* Secondary Floating Accent Badge */}
+              <div className="animate-bb-float-delayed hidden sm:flex items-center gap-2.5 mt-3 ml-auto w-fit px-4 py-2 rounded-2xl bg-slate-900/90 border border-emerald-400/30 shadow-xl backdrop-blur-md">
+                <div className="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center">
+                  <IndianRupee className="w-4 h-4" />
+                </div>
+                <div className="text-[11px]">
+                  <p className="font-semibold text-white">Zero Software Fees</p>
+                  <p className="text-slate-400">Save ₹{MARKET_TOTAL_RECURRING_SAVINGS.toLocaleString('en-IN')}+ / yr per outlet</p>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
       </div>
