@@ -16,6 +16,9 @@ export interface ShopUpdateValues {
 export interface ShopContextValue {
   shop: Shop | null;
   loading: boolean;
+  userEmail: string | null;
+  revenueUnlocked: boolean;
+  setRevenueUnlocked: (unlocked: boolean) => void;
   refreshShop: () => Promise<void>;
   updateShop: (values: ShopUpdateValues) => Promise<string | null>;
   signOut: () => Promise<void>;
@@ -24,6 +27,9 @@ export interface ShopContextValue {
 export const ShopContext = createContext<ShopContextValue>({
   shop: null,
   loading: true,
+  userEmail: null,
+  revenueUnlocked: false,
+  setRevenueUnlocked: () => { },
   refreshShop: async () => { },
   updateShop: async () => null,
   signOut: async () => { },

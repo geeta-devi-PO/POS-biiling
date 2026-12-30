@@ -21,10 +21,22 @@ import {
 import { formatDate } from '@/lib/utils';
 import { formatMoney, useShop } from '@/lib/shop-context';
 import { classifyBillOrderType } from '@/lib/dine-in';
+import RevenuePasswordGate from '@/components/RevenuePasswordGate';
 
 type SalesOrderFilter = 'all' | 'dine-in' | 'pickup';
 
 export default function Sales() {
+  return (
+    <RevenuePasswordGate
+      title="Sales & Revenue Protected"
+      description="Enter your password to view daily sales, total revenue, and itemized sales totals."
+    >
+      <SalesContent />
+    </RevenuePasswordGate>
+  );
+}
+
+function SalesContent() {
   const { shop } = useShop();
   const [bills, setBills] = useState<Bill[]>([]);
   const [orderFilter, setOrderFilter] = useState<SalesOrderFilter>('all');

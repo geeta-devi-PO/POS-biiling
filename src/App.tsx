@@ -123,6 +123,7 @@ export default function App() {
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => isAdminPath());
   const [tab, setTab] = useState<Tab>('dashboard');
   const [pendingTable, setPendingTable] = useState<string | null>(null);
+  const [revenueUnlocked, setRevenueUnlocked] = useState(false);
   const [session, setSession] = useState<boolean | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
@@ -184,6 +185,7 @@ export default function App() {
         setShop(null);
         setProducts([]);
         setBills([]);
+        setRevenueUnlocked(false);
         setTab('dashboard');
         setLoading(true);
         setShopLoading(true);
@@ -397,6 +399,7 @@ export default function App() {
   );
 
   const signOut = useCallback(async () => {
+    setRevenueUnlocked(false);
     await supabase.auth.signOut();
   }, []);
 
@@ -597,7 +600,16 @@ export default function App() {
     );
   }
 
-  const shopContext: ShopContextValue = { shop, loading: shopLoading, refreshShop, updateShop, signOut };
+  const shopContext: ShopContextValue = {
+    shop,
+    loading: shopLoading,
+    userEmail,
+    revenueUnlocked,
+    setRevenueUnlocked,
+    refreshShop,
+    updateShop,
+    signOut,
+  };
 
   if (loading) {
     return (

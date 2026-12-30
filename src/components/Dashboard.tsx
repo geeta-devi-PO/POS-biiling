@@ -3,13 +3,11 @@ import {
   AlertTriangle,
   ArrowRight,
   Clock,
-  DollarSign,
   LayoutGrid,
   Package,
   Receipt,
   Settings as SettingsIcon,
   ShoppingBag,
-  TrendingUp,
   Users,
   UtensilsCrossed,
 } from 'lucide-react';
@@ -82,7 +80,6 @@ export default function Dashboard({
     const todaysBills = bills.filter(
       (b) => new Date(b.created_at).toDateString() === today
     );
-    const revenue = bills.reduce((s, b) => s + b.total, 0);
     const itemsSold = new Map<string, number>();
     for (const bill of bills) {
       for (const item of bill.bill_items ?? []) {
@@ -101,9 +98,7 @@ export default function Dashboard({
       .slice(0, 6);
     const recentBills = bills.slice(0, 6);
     return {
-      todayTotal: todaysBills.reduce((s, b) => s + b.total, 0),
       todayCount: todaysBills.length,
-      revenue,
       billCount: bills.length,
       topItems,
       lowStock,
@@ -111,31 +106,25 @@ export default function Dashboard({
     };
   }, [products, bills]);
 
-  const occupiedRunningTotal = useMemo(
-    () =>
-      openTableOrders.reduce(
-        (sum, order) =>
-          sum + order.items.reduce((s, item) => s + item.price * item.quantity, 0),
-        0
-      ),
-    [openTableOrders]
-  );
-
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard
-          label="Sales today"
-          value={formatMoney(stats.todayTotal, shop)}
-          sub={`${stats.todayCount} bills`}
-          icon={<DollarSign className="w-5 h-5" />}
+          label="Occupied tables"
+          value={
+            dineInEnabled
+              ? `${openTableOrders.length} / ${tableLabels.length}`
+              : 'Off'
+          }
+          sub={dineInEnabled ? `${openTableOrders.length} ongoing` : 'Dine-In disabled'}
+          icon={<LayoutGrid className="w-5 h-5" />}
           tone="hero"
         />
         <StatCard
-          label="All-time revenue"
-          value={formatMoney(stats.revenue, shop)}
-          sub={`${stats.billCount} bills`}
-          icon={<TrendingUp className="w-5 h-5" />}
+          label="Orders today"
+          value={String(stats.todayCount)}
+          sub={`${stats.billCount} total bills`}
+          icon={<Receipt className="w-5 h-5" />}
           tone="emerald"
         />
         <StatCard
@@ -180,11 +169,6 @@ export default function Dashboard({
                 <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-medium">
                   Vacant: {Math.max(0, tableLabels.length - openTableOrders.length)}
                 </span>
-                {openTableOrders.length > 0 && (
-                  <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-emerald-300 text-xs font-semibold">
-                    Open Total: {formatMoney(occupiedRunningTotal, shop)}
-                  </span>
-                )}
               </>
             )}
             <button

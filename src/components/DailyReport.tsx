@@ -14,6 +14,7 @@ import { supabase } from '@/lib/supabase';
 import type { Bill } from '@/lib/types';
 import { formatMoney, useShop } from '@/lib/shop-context';
 import { printHtmlInSameTab } from '@/lib/print-receipt';
+import RevenuePasswordGate from '@/components/RevenuePasswordGate';
 
 type ReportMode = 'day' | 'month' | 'year' | 'custom';
 
@@ -117,6 +118,17 @@ function resolvePeriod(
 }
 
 export default function DailyReport() {
+  return (
+    <RevenuePasswordGate
+      title="Reports & Revenue Protected"
+      description="Enter your password to access daily, monthly, yearly, and custom sales reports."
+    >
+      <DailyReportContent />
+    </RevenuePasswordGate>
+  );
+}
+
+function DailyReportContent() {
   const { shop } = useShop();
   const now = new Date();
   const todayStr = toLocalYmd(now);
