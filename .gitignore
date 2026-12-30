@@ -21,3 +21,10 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# Native Android / iOS build outputs
+android/.gradle/
+android/app/build/
+android/build/
+ios/App/.build/
+ios/App/DerivedData/

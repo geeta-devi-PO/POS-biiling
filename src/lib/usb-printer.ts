@@ -1,4 +1,15 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { Bill, BillItem, PosBillConfig, Shop } from '@/lib/types';
+
+interface NativeTcpPrinterPlugin {
+  send(options: { host: string; port: number; dataBase64: string }): Promise<{ ok: boolean }>;
+}
+
+const NativeTcpPrinter = registerPlugin<NativeTcpPrinterPlugin>('NativeTcpPrinter');
+
+export function isNativeMobileApp(): boolean {
+  return Capacitor.isNativePlatform();
+}
 
 export type PrinterRole = 'reception' | 'kitchen';
 export type PrinterTransport = 'usb' | 'serial' | 'wifi';
@@ -393,6 +404,26 @@ async function writeViaWifi(
   bytes: Uint8Array
 ): Promise<{ ok: boolean; reason?: string }> {
   const mode: WifiPrintMode = info.wifiMode ?? 'relay';
+
+  // Inside the Android / iOS Capacitor app: connect straight to Wi-Fi thermal TCP port 9100 natively
+  if (isNativeMobileApp() && mode === 'relay' && info.ip) {
+    try {
+      const res = await NativeTcpPrinter.send({
+        host: info.ip,
+        port: info.port ?? 9100,
+        dataBase64: uint8ToBase64(bytes),
+      });
+      if (res?.ok) return { ok: true };
+      return { ok: false, reason: `Could not send data to ${info.ip}:${info.port ?? 9100}` };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        reason: `Wi-Fi printer ${info.ip}:${info.port ?? 9100} unreachable (${msg}).`,
+      };
+    }
+  }
+
   const targetUrl =
     mode === 'http'
       ? info.bridgeUrl?.trim() || `http://${info.ip}:${info.port ?? 9100}/`

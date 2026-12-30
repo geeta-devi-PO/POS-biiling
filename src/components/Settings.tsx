@@ -37,6 +37,7 @@ import {
   DEFAULT_WIFI_BRIDGE_URL,
   downloadWifiPrintBridgeScript,
   getPairedPrinters,
+  isNativeMobileApp,
   isWebSerialSupported,
   isWebUsbSupported,
   pairSerialPrinter,
@@ -1147,7 +1148,9 @@ export default function Settings() {
                           <p className="text-[11px] text-slate-400 font-mono truncate">
                             {info.wifiMode === 'http'
                               ? `HTTP: ${info.bridgeUrl || `http://${info.ip}:${info.port}`}`
-                              : `TCP ${info.ip}:${info.port ?? 9100} via ${info.bridgeUrl || DEFAULT_WIFI_BRIDGE_URL}`}
+                              : isNativeMobileApp()
+                                ? `Direct Native TCP ${info.ip}:${info.port ?? 9100}`
+                                : `TCP ${info.ip}:${info.port ?? 9100} via ${info.bridgeUrl || DEFAULT_WIFI_BRIDGE_URL}`}
                           </p>
                         ) : info.vendorId !== undefined ? (
                           <p className="text-[11px] text-slate-400 font-mono">
@@ -1256,26 +1259,32 @@ export default function Settings() {
                             onChange={(e) => setWifiMode(e.target.value as WifiPrintMode)}
                             className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none"
                           >
-                            <option value="relay">Raw TCP 9100 via Local Relay (Recommended)</option>
+                            <option value="relay">
+                              {isNativeMobileApp()
+                                ? 'Direct LAN TCP 9100 (Native App)'
+                                : 'Raw TCP 9100 via Local Relay (Recommended)'}
+                            </option>
                             <option value="http">Direct HTTP / ePOS Endpoint</option>
                           </select>
                         </label>
 
-                        <label className="block">
-                          <span className="block text-[11px] font-medium text-slate-600 mb-1">
-                            {wifiMode === 'http' ? 'Printer HTTP URL' : 'Local Relay URL'}
-                          </span>
-                          <input
-                            value={wifiBridgeUrl}
-                            onChange={(e) => setWifiBridgeUrl(e.target.value)}
-                            placeholder={
-                              wifiMode === 'http'
-                                ? `http://${wifiIp || '192.168.1.50'}/print`
-                                : DEFAULT_WIFI_BRIDGE_URL
-                            }
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono text-[11px] focus:outline-none focus:border-emerald-500"
-                          />
-                        </label>
+                        {(wifiMode === 'http' || !isNativeMobileApp()) && (
+                          <label className="block">
+                            <span className="block text-[11px] font-medium text-slate-600 mb-1">
+                              {wifiMode === 'http' ? 'Printer HTTP URL' : 'Local Relay URL'}
+                            </span>
+                            <input
+                              value={wifiBridgeUrl}
+                              onChange={(e) => setWifiBridgeUrl(e.target.value)}
+                              placeholder={
+                                wifiMode === 'http'
+                                  ? `http://${wifiIp || '192.168.1.50'}/print`
+                                  : DEFAULT_WIFI_BRIDGE_URL
+                              }
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono text-[11px] focus:outline-none focus:border-emerald-500"
+                            />
+                          </label>
+                        )}
 
                         <div className="flex justify-end gap-2 pt-1">
                           <button
@@ -1301,10 +1310,18 @@ export default function Settings() {
             </div>
 
             <p className="text-[11px] text-slate-500 leading-relaxed">
-              <strong>USB / Serial:</strong> Chrome or Edge can print silently over WebUSB or Virtual COM port.{' '}
-              <strong>Wi-Fi (LAN Port 9100):</strong> Because web browsers cannot open raw TCP 9100 sockets directly from HTTPS, click <strong>Wi-Fi Relay Script</strong> above and run{' '}
-              <code className="px-1 py-0.5 rounded bg-slate-100 text-slate-800">node bb-wifi-print-relay.cjs</code>{' '}
-              on your POS laptop (or use Direct HTTP if your printer has ePOS/HTTP print enabled). Unreachable printers fall back to the browser print dialog.
+              {isNativeMobileApp() ? (
+                <>
+                  <strong>Native Android / iOS App:</strong> Configure your Reception &amp; Kitchen Wi-Fi printer IP &amp; port (default <code className="px-1 py-0.5 rounded bg-slate-100 text-slate-800">9100</code>) above to print directly over LAN TCP with no relay required. Unpaired printers use your phone/tablet&apos;s system print dialog.
+                </>
+              ) : (
+                <>
+                  <strong>USB / Serial:</strong> Chrome or Edge can print silently over WebUSB or Virtual COM port.{' '}
+                  <strong>Wi-Fi (LAN Port 9100):</strong> Because web browsers cannot open raw TCP 9100 sockets directly from HTTPS, click <strong>Wi-Fi Relay Script</strong> above and run{' '}
+                  <code className="px-1 py-0.5 rounded bg-slate-100 text-slate-800">node bb-wifi-print-relay.cjs</code>{' '}
+                  on your POS laptop (or use Direct HTTP if your printer has ePOS/HTTP print enabled). Unreachable printers fall back to the browser print dialog.
+                </>
+              )}
             </p>
           </div>
 

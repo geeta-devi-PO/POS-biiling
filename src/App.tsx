@@ -756,7 +756,10 @@ export default function App() {
           </div>
         </footer>
 
-        <nav className="md:hidden fixed bottom-0 inset-x-0 bg-slate-950/95 backdrop-blur-md border-t border-white/10 z-40 flex">
+        <nav
+          style={{ paddingBottom: 'var(--sab)' }}
+          className="md:hidden fixed bottom-0 inset-x-0 bg-slate-950/95 backdrop-blur-md border-t border-white/10 z-40 flex"
+        >
           {TABS.map((t) => (
             <button
               key={t.id}
