@@ -171,7 +171,23 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
     typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('mode') === 'signup'
   );
+  const [previewImage, setPreviewImage] = useState<{
+    src: string;
+    alt: string;
+    title: string;
+  } | null>(null);
   const authDialogRef = useRef<HTMLDialogElement | null>(null);
+  const previewDialogRef = useRef<HTMLDialogElement | null>(null);
+
+  useEffect(() => {
+    const el = previewDialogRef.current;
+    if (!el) return;
+    if (previewImage && !el.open) {
+      el.showModal();
+    } else if (!previewImage && el.open) {
+      el.close();
+    }
+  }, [previewImage]);
 
   useEffect(() => {
     const el = authDialogRef.current;
@@ -1413,6 +1429,99 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
         </div>
       </section >
 
+      {/* Visual Platform Showcase (2 Featured Banners) */}
+      <section id="showcase" className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-12 sm:pt-16">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
+              Platform In Action
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900 mt-1">
+              Designed for real Indian &amp; global counters
+            </h2>
+          </div>
+          <p className="text-xs text-slate-500 max-w-md">
+            From daily retail sales dashboards and stock alerts to automatic supplier bill extraction and 80mm thermal receipts—click any visual to zoom.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <button
+            type="button"
+            onClick={() =>
+              setPreviewImage({
+                src: '/images/business-buddy-platform-overview.jpg',
+                alt: 'Business Buddy all-in-one billing, smart inventory, AI insights, multi-device access, and 80mm thermal printing overview',
+                title: 'All-in-One POS, Inventory & Receipt Printing Suite',
+              })
+            }
+            className="text-left group bg-white rounded-2xl border border-slate-200 p-3 shadow-sm hover:shadow-xl hover:border-emerald-300 transition-all duration-300 hover:-translate-y-1"
+          >
+            <div className="overflow-hidden rounded-xl bg-slate-100">
+              <img
+                src="/images/business-buddy-platform-overview.jpg"
+                alt="Business Buddy all-in-one billing, smart inventory, AI insights, multi-device access, and 80mm thermal printing overview"
+                width={1536}
+                height={1024}
+                loading="lazy"
+                decoding="async"
+                className="w-full h-auto aspect-[3/2] object-cover group-hover:scale-[1.02] transition-transform duration-500"
+              />
+            </div>
+            <div className="px-2 pt-3 pb-1 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  All-in-One Counter, Inventory &amp; 80mm Thermal Printing
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Low-stock alerts, multi-device sync, and real-time business insights across laptop, tablet &amp; phone.
+                </p>
+              </div>
+              <span className="shrink-0 text-xs font-medium text-emerald-700 group-hover:underline">
+                View full
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setPreviewImage({
+                src: '/images/business-buddy-workflow-suite.jpg',
+                alt: 'Business Buddy real-time growth dashboard, supplier bill auto-stock extraction, and multi-industry retail workflows',
+                title: 'Real-Time Analytics & Automated Stock Updates',
+              })
+            }
+            className="text-left group bg-white rounded-2xl border border-slate-200 p-3 shadow-sm hover:shadow-xl hover:border-emerald-300 transition-all duration-300 hover:-translate-y-1"
+          >
+            <div className="overflow-hidden rounded-xl bg-slate-100">
+              <img
+                src="/images/business-buddy-workflow-suite.jpg"
+                alt="Business Buddy real-time growth dashboard, supplier bill auto-stock extraction, and multi-industry retail workflows"
+                width={1536}
+                height={1024}
+                loading="lazy"
+                decoding="async"
+                className="w-full h-auto aspect-[3/2] object-cover group-hover:scale-[1.02] transition-transform duration-500"
+              />
+            </div>
+            <div className="px-2 pt-3 pb-1 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Real-Time Sales Growth &amp; Supplier Bill Stock Extraction
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Upload supplier invoices to update catalog quantities automatically across Grocery, Restaurant &amp; Garment shops.
+                </p>
+              </div>
+              <span className="shrink-0 text-xs font-medium text-emerald-700 group-hover:underline">
+                View full
+              </span>
+            </div>
+          </button>
+        </div>
+      </section>
+
       {/* Capabilities Section */}
       < section id="capabilities" className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-12 sm:py-16" >
         <div className="max-w-2xl mb-8">
@@ -1682,6 +1791,39 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
           if (error) setError(null);
         }}
       />
+
+      <dialog
+        ref={previewDialogRef}
+        onClose={() => setPreviewImage(null)}
+        aria-label={previewImage?.title ?? 'Showcase preview'}
+        {...({ closedby: 'any' } as Record<string, string>)}
+        className="w-full max-w-5xl rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-slate-950/75 backdrop:backdrop-blur-xs"
+      >
+        {previewImage && (
+          <div className="flex flex-col">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+              <h3 className="text-sm font-semibold text-slate-900">{previewImage.title}</h3>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                aria-label="Close image preview"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-3 bg-slate-50">
+              <img
+                src={previewImage.src}
+                alt={previewImage.alt}
+                width={1536}
+                height={1024}
+                className="w-full h-auto rounded-xl object-contain max-h-[80vh]"
+              />
+            </div>
+          </div>
+        )}
+      </dialog>
     </div >
   );
 }
