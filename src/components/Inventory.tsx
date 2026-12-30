@@ -48,6 +48,9 @@ interface VariantDraft {
   price: string;
   cost: string;
   stock: string;
+  priceEdited?: boolean;
+  costEdited?: boolean;
+  stockEdited?: boolean;
 }
 
 function makeVariantSku(baseSku: string, unitLabel: string): string {
@@ -717,7 +720,7 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                       setForm({ ...form, price: val });
                       if (multiVariant) {
                         setVariants((prev) =>
-                          prev.map((v) => ({ ...v, price: v.price || val }))
+                          prev.map((v) => (!v.priceEdited ? { ...v, price: val } : v))
                         );
                       }
                     }}
@@ -734,7 +737,7 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                       setForm({ ...form, cost: val });
                       if (multiVariant) {
                         setVariants((prev) =>
-                          prev.map((v) => ({ ...v, cost: v.cost || val }))
+                          prev.map((v) => (!v.costEdited ? { ...v, cost: val } : v))
                         );
                       }
                     }}
@@ -753,7 +756,7 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                       setForm({ ...form, stock: val });
                       if (multiVariant) {
                         setVariants((prev) =>
-                          prev.map((v) => ({ ...v, stock: v.stock || val }))
+                          prev.map((v) => (!v.stockEdited ? { ...v, stock: val } : v))
                         );
                       }
                     }}
@@ -805,6 +808,7 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                               onChange={(e) =>
                                 updateVariantField(idx, {
                                   price: e.target.value.replace(/[^0-9.]/g, ''),
+                                  priceEdited: true,
                                 })
                               }
                               inputMode="decimal"
@@ -818,6 +822,7 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                               onChange={(e) =>
                                 updateVariantField(idx, {
                                   cost: e.target.value.replace(/[^0-9.]/g, ''),
+                                  costEdited: true,
                                 })
                               }
                               inputMode="decimal"
@@ -831,6 +836,7 @@ export default function Inventory({ products, onMutate }: InventoryProps) {
                               onChange={(e) =>
                                 updateVariantField(idx, {
                                   stock: e.target.value.replace(/[^0-9]/g, ''),
+                                  stockEdited: true,
                                 })
                               }
                               inputMode="numeric"
