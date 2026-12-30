@@ -45,8 +45,14 @@ GRANT SELECT ON public.app_downloads TO anon, authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.app_downloads TO authenticated;
 
 DROP POLICY IF EXISTS "app_downloads_public_select" ON public.app_downloads;
-CREATE POLICY "app_downloads_public_select" ON public.app_downloads FOR SELECT
-TO anon, authenticated
+DROP POLICY IF EXISTS "app_downloads_anon_select" ON public.app_downloads;
+CREATE POLICY "app_downloads_anon_select" ON public.app_downloads FOR SELECT
+TO anon
+USING (is_active = true);
+
+DROP POLICY IF EXISTS "app_downloads_auth_select" ON public.app_downloads;
+CREATE POLICY "app_downloads_auth_select" ON public.app_downloads FOR SELECT
+TO authenticated
 USING (is_active = true OR public.is_admin());
 
 DROP POLICY IF EXISTS "app_downloads_admin_insert" ON public.app_downloads;

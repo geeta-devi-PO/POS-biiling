@@ -135,8 +135,14 @@ export default function Auth({ onOpenAdmin }: { onOpenAdmin?: () => void }) {
       .eq('is_active', true)
       .order('sort_order', { ascending: true })
       .then(({ data, error: fetchErr }) => {
-        if (!active || fetchErr || !data || data.length === 0) return;
-        setDownloads(sortAppDownloads(data as AppDownload[]));
+        if (!active) return;
+        if (fetchErr) {
+          console.warn('Could not load app_downloads:', fetchErr.message);
+          return;
+        }
+        if (data) {
+          setDownloads(sortAppDownloads(data as AppDownload[]));
+        }
       });
     return () => {
       active = false;
