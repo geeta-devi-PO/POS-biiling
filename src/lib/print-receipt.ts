@@ -126,6 +126,7 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
     includeKot?: boolean;
     kotNote?: string;
     fontSize?: PosFontSize;
+    duplicate?: boolean;
   }
 
   export interface KotPrintOptions {
@@ -277,6 +278,15 @@ export const POS_FONT_SIZE_OPTIONS: { value: PosFontSize; label: string }[] = [
   .kot-qty { font-size: ${baseFont + 4}px; font-weight: bold; width: 46px; }
   .kot-name { font-size: ${baseFont + 2}px; font-weight: bold; }
   .kot-summary { font-size: ${baseFont + 1}px; font-weight: bold; margin-top: 4px; }
+  .dup-banner {
+    border: 1px dashed #000;
+    text-align: center;
+    font-size: ${baseFont}px;
+    font-weight: bold;
+    letter-spacing: 1.5px;
+    padding: 3px 4px;
+    margin: 5px 0 3px;
+  }
   @page { margin: 0; }
   @media print {
     body { width: 80mm; }
@@ -393,6 +403,7 @@ export interface GstInvoiceOptions {
     includeKot,
     kotNote,
     fontSize,
+    duplicate,
   }: PrintOptions) {
     const baseFont = fontSize ?? getPosFontSize(shop);
     const money = (v: number) => formatMoney(v, shop);
@@ -417,7 +428,7 @@ export interface GstInvoiceOptions {
 <html>
 <head>
 <meta charset="utf-8" />
-<title>${escapeHtml(bill.bill_number)}${shouldIncludeKot ? ' + KOT' : ''}</title>
+<title>${escapeHtml(bill.bill_number)}${duplicate ? ' (DUPLICATE)' : ''}${shouldIncludeKot ? ' + KOT' : ''}</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -493,6 +504,15 @@ export interface GstInvoiceOptions {
   .kot-qty { font-size: ${baseFont + 4}px; font-weight: bold; width: 46px; }
   .kot-name { font-size: ${baseFont + 2}px; font-weight: bold; }
   .kot-summary { font-size: ${baseFont + 1}px; font-weight: bold; margin-top: 4px; }
+  .dup-banner {
+    border: 1px dashed #000;
+    text-align: center;
+    font-size: ${baseFont}px;
+    font-weight: bold;
+    letter-spacing: 1.5px;
+    padding: 3px 4px;
+    margin: 5px 0 3px;
+  }
   @page { margin: 0; }
   @media print {
     body { width: 80mm; }
@@ -508,6 +528,7 @@ export interface GstInvoiceOptions {
   ${shop?.phone ? `<p class="reg">Ph: ${escapeHtml(shop.phone)}</p>` : ''}
   ${shop?.gst_number ? `<p class="reg">GSTIN: ${escapeHtml(shop.gst_number)}</p>` : ''}
   ${shop?.fssai_number ? `<p class="reg">FSSAI: ${escapeHtml(shop.fssai_number)}</p>` : ''}
+  ${duplicate ? '<div class="dup-banner">DUPLICATE BILL</div>' : ''}
   <p class="thanks">Billing &amp; Inventory</p>
   <div class="meta">
     <div class="row"><span>Bill</span><span>${escapeHtml(bill.bill_number)}</span></div>

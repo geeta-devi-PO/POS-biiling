@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   Ban,
   BarChart3,
+  History,
   LayoutDashboard,
   LogOut,
   Package,
@@ -24,17 +25,19 @@ const AdminDashboard = lazy(() => import('@/components/AdminDashboard'));
 const Billing = lazy(() => import('@/components/Billing'));
 const Inventory = lazy(() => import('@/components/Inventory'));
 const Sales = lazy(() => import('@/components/Sales'));
+const OrderHistory = lazy(() => import('@/components/OrderHistory'));
 const Dashboard = lazy(() => import('@/components/Dashboard'));
 const DailyReport = lazy(() => import('@/components/DailyReport'));
 const Settings = lazy(() => import('@/components/Settings'));
 
-type Tab = 'dashboard' | 'billing' | 'inventory' | 'sales' | 'reports' | 'settings';
+type Tab = 'dashboard' | 'billing' | 'inventory' | 'sales' | 'history' | 'reports' | 'settings';
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
   { id: 'billing', label: 'Billing', icon: <ShoppingCart className="w-4 h-4" /> },
   { id: 'inventory', label: 'Inventory', icon: <Package className="w-4 h-4" /> },
   { id: 'sales', label: 'Sales', icon: <Receipt className="w-4 h-4" /> },
+  { id: 'history', label: 'Order History', icon: <History className="w-4 h-4" /> },
   { id: 'reports', label: 'Reports', icon: <BarChart3 className="w-4 h-4" /> },
   { id: 'settings', label: 'Settings', icon: <SettingsIcon className="w-4 h-4" /> },
 ];
@@ -711,6 +714,7 @@ export default function App() {
             )}
             {tab === 'inventory' && <Inventory products={products} onMutate={mutate} />}
             {tab === 'sales' && <Sales />}
+            {tab === 'history' && <OrderHistory />}
             {tab === 'reports' && <DailyReport />}
             {tab === 'settings' && <Settings />}
           </Suspense>
@@ -733,11 +737,13 @@ export default function App() {
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`flex-1 flex flex-col items-center gap-0.5 py-2.5 text-[11px] transition-colors ${tab === t.id ? 'text-emerald-400 font-medium' : 'text-slate-400'
+              className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 py-2.5 px-1 text-[10px] transition-colors ${tab === t.id ? 'text-emerald-400 font-medium' : 'text-slate-400'
                 }`}
             >
               {t.icon}
-              {t.label}
+              <span className="truncate w-full text-center">
+                {t.id === 'history' ? 'Orders' : t.label}
+              </span>
             </button>
           ))}
         </nav>
