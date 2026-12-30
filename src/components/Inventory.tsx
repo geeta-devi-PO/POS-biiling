@@ -1,14 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
   Boxes,
+  Check,
   FileSpreadsheet,
+  FolderPlus,
   ImagePlus,
   Pencil,
   Plus,
   Search,
+  Tags,
   Trash2,
   X,
 } from 'lucide-react';
@@ -63,6 +66,77 @@ function makeVariantSku(baseSku: string, unitLabel: string): string {
   return suffix ? `${cleanBase}-${suffix}` : cleanBase;
 }
 
+function generateUniqueSku(
+  name: string,
+  usedSkus: Set<string>,
+  unitLabel?: string | null
+): string {
+  const nameToken =
+    name
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '')
+      .slice(0, 6) || 'ITEM';
+  const unitToken = (unitLabel ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '')
+    .slice(0, 4);
+  const prefix = unitToken ? `${nameToken}-${unitToken}` : nameToken;
+
+  let seq = 101;
+  while (seq < 99999) {
+    const candidate = `${prefix}-${seq}`;
+    if (!usedSkus.has(candidate.toUpperCase())) {
+      usedSkus.add(candidate.toUpperCase());
+      return candidate;
+    }
+    seq += 1;
+  }
+  const fallback = `${prefix}-${Date.now().toString(36).toUpperCase()}`;
+  usedSkus.add(fallback.toUpperCase());
+  return fallback;
+}
+
+interface CustomTaxonomy {
+  categories: string[];
+  subCategories: string[];
+}
+
+function taxonomyStorageKey(shopId: string): string {
+  return `pos_inventory_custom_taxonomy_${shopId}`;
+}
+
+function readCustomTaxonomy(shopId?: string | null): CustomTaxonomy {
+  if (!shopId) return { categories: [], subCategories: [] };
+  try {
+    const raw = localStorage.getItem(taxonomyStorageKey(shopId));
+    if (!raw) return { categories: [], subCategories: [] };
+    const parsed = JSON.parse(raw) as Partial<CustomTaxonomy>;
+    return {
+      categories: Array.isArray(parsed.categories)
+        ? parsed.categories.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        : [],
+      subCategories: Array.isArray(parsed.subCategories)
+        ? parsed.subCategories.filter(
+            (v): v is string => typeof v === 'string' && v.trim().length > 0
+          )
+        : [],
+    };
+  } catch {
+    return { categories: [], subCategories: [] };
+  }
+}
+
+function writeCustomTaxonomy(shopId: string | undefined | null, value: CustomTaxonomy): void {
+  if (!shopId) return;
+  try {
+    localStorage.setItem(taxonomyStorageKey(shopId), JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 const EMPTY_FORM: FormState = {
   name: '',
   sku: '',
@@ -90,6 +164,22 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
   const { shop } = useShop();
   const preset = getShopPreset(shop?.shop_type);
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [customTaxonomy, setCustomTaxonomy] = useState<CustomTaxonomy>(() =>
+    readCustomTaxonomy(shop?.id)
+  );
+  const [showCategoryModal, setShowCategoryModal] = useState(false);
+  const [newCategoryInput, setNewCategoryInput] = useState('');
+  const [newSubCategoryInput, setNewSubCategoryInput] = useState('');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkCategory, setBulkCategory] = useState('');
+  const [bulkCustomCategory, setBulkCustomCategory] = useState('');
+  const [bulkSubCategory, setBulkSubCategory] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [inlineCatProductId, setInlineCatProductId] = useState<string | null>(null);
+  const [inlineCategory, setInlineCategory] = useState('');
+  const [inlineSubCategory, setInlineSubCategory] = useState('');
+  const [inlineSaving, setInlineSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [showMenuImport, setShowMenuImport] = useState(false);
   const [showExcelImport, setShowExcelImport] = useState(false);
@@ -101,12 +191,64 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    setCustomTaxonomy(readCustomTaxonomy(shop?.id));
+  }, [shop?.id]);
+
+  function saveCustomCategory(catName: string) {
+    const clean = catName.trim();
+    if (!clean) return;
+    setCustomTaxonomy((prev) => {
+      if (prev.categories.some((c) => c.toLowerCase() === clean.toLowerCase())) return prev;
+      const next = { ...prev, categories: [...prev.categories, clean] };
+      writeCustomTaxonomy(shop?.id, next);
+      return next;
+    });
+  }
+
+  function saveCustomSubCategory(subName: string) {
+    const clean = subName.trim();
+    if (!clean) return;
+    setCustomTaxonomy((prev) => {
+      if (prev.subCategories.some((s) => s.toLowerCase() === clean.toLowerCase())) return prev;
+      const next = { ...prev, subCategories: [...prev.subCategories, clean] };
+      writeCustomTaxonomy(shop?.id, next);
+      return next;
+    });
+  }
+
+  function removeCustomCategory(catName: string) {
+    setCustomTaxonomy((prev) => {
+      const next = {
+        ...prev,
+        categories: prev.categories.filter((c) => c !== catName),
+      };
+      writeCustomTaxonomy(shop?.id, next);
+      return next;
+    });
+  }
+
+  function removeCustomSubCategory(subName: string) {
+    setCustomTaxonomy((prev) => {
+      const next = {
+        ...prev,
+        subCategories: prev.subCategories.filter((s) => s !== subName),
+      };
+      writeCustomTaxonomy(shop?.id, next);
+      return next;
+    });
+  }
+
   const categories = useMemo(
     () =>
       Array.from(
-        new Set([...preset.categories, ...products.map((p) => p.category)])
+        new Set([
+          ...preset.categories,
+          ...customTaxonomy.categories,
+          ...products.map((p) => p.category),
+        ])
       ).sort(),
-    [preset.categories, products]
+    [preset.categories, customTaxonomy.categories, products]
   );
 
   const subCategories = useMemo(
@@ -114,24 +256,27 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
       Array.from(
         new Set([
           ...preset.subCategories,
+          ...customTaxonomy.subCategories,
           ...products.map((p) => p.sub_category).filter((v): v is string => Boolean(v)),
         ])
       ).sort(),
-    [preset.subCategories, products]
+    [preset.subCategories, customTaxonomy.subCategories, products]
   );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter(
-      (p) =>
+    return products.filter((p) => {
+      if (categoryFilter !== 'All' && p.category !== categoryFilter) return false;
+      return (
         !q ||
         p.name.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
         (p.sub_category ?? '').toLowerCase().includes(q) ||
         (p.unit_label ?? '').toLowerCase().includes(q)
-    );
-  }, [products, search]);
+      );
+    });
+  }, [products, search, categoryFilter]);
 
   const stats = useMemo(() => {
     const lowCount = products.filter((p) => p.stock > 0 && p.stock <= p.low_stock_threshold).length;
@@ -180,7 +325,7 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
         ...prev,
         {
           unitLabel: sizeLabel,
-          sku: makeVariantSku(form.sku, sizeLabel),
+          sku: form.sku.trim() ? makeVariantSku(form.sku, sizeLabel) : '',
           price: form.price,
           cost: form.cost,
           stock: form.stock,
@@ -198,7 +343,7 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
         ...prev,
         {
           unitLabel: clean,
-          sku: makeVariantSku(form.sku, clean),
+          sku: form.sku.trim() ? makeVariantSku(form.sku, clean) : '',
           price: form.price,
           cost: form.cost,
           stock: form.stock,
@@ -223,7 +368,7 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
       setVariants([
         {
           unitLabel: label,
-          sku: makeVariantSku(form.sku, label),
+          sku: form.sku.trim() ? makeVariantSku(form.sku, label) : '',
           price: form.price,
           cost: form.cost,
           stock: form.stock,
@@ -233,6 +378,11 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
   }
 
   async function handleSave() {
+    const finalCategory = form.category.trim() || 'General';
+    const finalSubCategory = form.subCategory.trim() || null;
+    if (form.category.trim()) saveCustomCategory(finalCategory);
+    if (finalSubCategory) saveCustomSubCategory(finalSubCategory);
+
     if (!editing && multiVariant) {
       if (!form.name.trim()) {
         setError('Product name is required.');
@@ -244,31 +394,39 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
       }
       const existingSkus = new Set(products.map((p) => p.sku.trim().toUpperCase()));
       const seen = new Set<string>();
+      const resolvedSkus: string[] = [];
       for (const v of variants) {
-        const cleanSku = v.sku.trim();
-        if (!cleanSku || !v.price) {
-          setError(`Code and selling price are required for ${v.unitLabel}.`);
+        if (!v.price) {
+          setError(`Selling price is required for ${v.unitLabel}.`);
           return;
         }
-        const key = cleanSku.toUpperCase();
-        if (existingSkus.has(key)) {
-          setError(`Product code "${cleanSku}" already exists.`);
-          return;
+        const manualSku = v.sku.trim();
+        let finalSku = manualSku;
+        if (!finalSku) {
+          const pool = new Set([...existingSkus, ...seen]);
+          finalSku = generateUniqueSku(form.name, pool, v.unitLabel);
+        } else {
+          const key = finalSku.toUpperCase();
+          if (existingSkus.has(key)) {
+            setError(`Product code "${finalSku}" already exists.`);
+            return;
+          }
+          if (seen.has(key)) {
+            setError(`Duplicate product code "${finalSku}".`);
+            return;
+          }
         }
-        if (seen.has(key)) {
-          setError(`Duplicate product code "${cleanSku}".`);
-          return;
-        }
-        seen.add(key);
+        seen.add(finalSku.toUpperCase());
+        resolvedSkus.push(finalSku);
       }
 
       setSaving(true);
       setError(null);
-      const rows = variants.map((v) => ({
+      const rows = variants.map((v, idx) => ({
         name: form.name.trim(),
-        sku: v.sku.trim(),
-        category: form.category.trim() || 'General',
-        sub_category: form.subCategory.trim() || null,
+        sku: resolvedSkus[idx],
+        category: finalCategory,
+        sub_category: finalSubCategory,
         unit_label: v.unitLabel.trim() || null,
         price: parseFloat(v.price) || 0,
         cost: parseFloat(v.cost) || 0,
@@ -287,17 +445,26 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
       return;
     }
 
-    if (!form.name.trim() || !form.sku.trim() || !form.price) {
-      setError('Name, code, and price are required.');
+    if (!form.name.trim() || !form.price) {
+      setError('Product name and selling price are required.');
       return;
     }
+    const existingSkus = new Set(
+      products
+        .filter((p) => !editing || p.id !== editing.id)
+        .map((p) => p.sku.trim().toUpperCase())
+    );
+    const resolvedSku = form.sku.trim()
+      ? form.sku.trim()
+      : generateUniqueSku(form.name, existingSkus, form.unitLabel);
+
     setSaving(true);
     setError(null);
     const values = {
       name: form.name.trim(),
-      sku: form.sku.trim(),
-      category: form.category.trim() || 'General',
-      sub_category: form.subCategory.trim() || null,
+      sku: resolvedSku,
+      category: finalCategory,
+      sub_category: finalSubCategory,
       unit_label: form.unitLabel.trim() || null,
       price: parseFloat(form.price) || 0,
       cost: parseFloat(form.cost) || 0,
@@ -317,6 +484,103 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
       return;
     }
     setShowForm(false);
+  }
+
+  function toggleRowSelection(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  const allVisibleSelected =
+    filtered.length > 0 && filtered.every((p) => selectedIds.has(p.id));
+
+  function toggleSelectAllVisible() {
+    if (allVisibleSelected) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const p of filtered) next.delete(p.id);
+        return next;
+      });
+    } else {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const p of filtered) next.add(p.id);
+        return next;
+      });
+    }
+  }
+
+  function startInlineCategoryEdit(p: Product) {
+    setInlineCatProductId(p.id);
+    setInlineCategory(p.category);
+    setInlineSubCategory(p.sub_category ?? '');
+  }
+
+  async function saveInlineCategory(p: Product) {
+    const cleanCat = inlineCategory.trim() || 'General';
+    const cleanSub = inlineSubCategory.trim() || null;
+    saveCustomCategory(cleanCat);
+    if (cleanSub) saveCustomSubCategory(cleanSub);
+    setInlineSaving(true);
+    await onMutate(async () => {
+      await updateProductWithFallback(
+        p.id,
+        {
+          name: p.name,
+          sku: p.sku,
+          category: cleanCat,
+          sub_category: cleanSub,
+          unit_label: p.unit_label ?? null,
+          price: p.price,
+          cost: p.cost,
+          stock: p.stock,
+          low_stock_threshold: p.low_stock_threshold,
+        },
+        shop?.id
+      );
+    });
+    setInlineSaving(false);
+    setInlineCatProductId(null);
+  }
+
+  async function handleBulkCategoryUpdate() {
+    const rawCat =
+      bulkCategory === '__custom__' ? bulkCustomCategory.trim() : bulkCategory.trim();
+    if (!rawCat || selectedIds.size === 0 || bulkBusy) return;
+    const cleanSub = bulkSubCategory.trim();
+    saveCustomCategory(rawCat);
+    if (cleanSub) saveCustomSubCategory(cleanSub);
+
+    const targets = products.filter((p) => selectedIds.has(p.id));
+    setBulkBusy(true);
+    await onMutate(async () => {
+      for (const p of targets) {
+        await updateProductWithFallback(
+          p.id,
+          {
+            name: p.name,
+            sku: p.sku,
+            category: rawCat,
+            sub_category: cleanSub ? cleanSub : (p.sub_category ?? null),
+            unit_label: p.unit_label ?? null,
+            price: p.price,
+            cost: p.cost,
+            stock: p.stock,
+            low_stock_threshold: p.low_stock_threshold,
+          },
+          shop?.id
+        );
+      }
+    });
+    setBulkBusy(false);
+    setSelectedIds(new Set());
+    setBulkCategory('');
+    setBulkCustomCategory('');
+    setBulkSubCategory('');
   }
 
   async function adjustStock(p: Product, delta: number) {
@@ -348,43 +612,139 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
         <StatCard label="Out of stock" value={String(stats.outCount)} icon={<AlertTriangle className="w-5 h-5" />} tone="red" />
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search products..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
-          />
+      <div className="flex flex-col lg:flex-row gap-3">
+        <div className="flex flex-1 gap-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search products..."
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
+            />
+          </div>
+          <select
+            aria-label="Filter by category"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none"
+          >
+            <option value="All">All Categories ({products.length})</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
+            type="button"
+            onClick={() => setShowCategoryModal(true)}
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors"
+          >
+            <FolderPlus className="w-4 h-4 text-emerald-600" /> Categories
+          </button>
+          <button
             onClick={() => setShowExcelImport(true)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors"
           >
             <FileSpreadsheet className="w-4 h-4" /> Import Excel
           </button>
           <button
             onClick={() => setShowMenuImport(true)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors"
           >
-            <ImagePlus className="w-4 h-4" /> Import Handwritten / Bill Photo
+            <ImagePlus className="w-4 h-4" /> Import Photo
           </button>
           <button
             onClick={openCreate}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors"
           >
             <Plus className="w-4 h-4" /> Add Product
           </button>
         </div>
       </div>
 
+      {selectedIds.size > 0 && (
+        <div className="bg-slate-900 text-white rounded-2xl p-3.5 flex flex-wrap items-center gap-3 shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 text-xs font-bold">
+              {selectedIds.size} selected
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              className="text-xs text-slate-300 hover:text-white underline"
+            >
+              Clear
+            </button>
+          </div>
+
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <select
+              aria-label="Bulk target category"
+              value={bulkCategory}
+              onChange={(e) => setBulkCategory(e.target.value)}
+              className="px-3 py-1.5 rounded-lg bg-white text-slate-900 text-xs font-medium focus:outline-none"
+            >
+              <option value="">Choose new category...</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+              <option value="__custom__">+ Type new category...</option>
+            </select>
+
+            {bulkCategory === '__custom__' && (
+              <input
+                value={bulkCustomCategory}
+                onChange={(e) => setBulkCustomCategory(e.target.value)}
+                placeholder="New category name"
+                className="px-3 py-1.5 rounded-lg bg-white text-slate-900 text-xs focus:outline-none w-40"
+              />
+            )}
+
+            <input
+              value={bulkSubCategory}
+              onChange={(e) => setBulkSubCategory(e.target.value)}
+              list="subcategory-list"
+              placeholder="Sub-category (optional)"
+              className="px-3 py-1.5 rounded-lg bg-white text-slate-900 text-xs focus:outline-none w-44"
+            />
+
+            <button
+              type="button"
+              disabled={
+                bulkBusy ||
+                !bulkCategory ||
+                (bulkCategory === '__custom__' && !bulkCustomCategory.trim())
+              }
+              onClick={() => void handleBulkCategoryUpdate()}
+              className="px-4 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold hover:bg-emerald-400 disabled:opacity-40 transition-colors inline-flex items-center gap-1.5"
+            >
+              <Tags className="w-3.5 h-3.5" />
+              {bulkBusy ? 'Updating...' : 'Apply Category'}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-100 text-slate-400 text-xs uppercase tracking-wide">
+                <th className="w-10 px-4 py-3 text-center">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all visible products"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAllVisible}
+                    className="h-4 w-4 rounded border-slate-300 accent-emerald-600 cursor-pointer"
+                  />
+                </th>
                 <th className="text-left px-5 py-3 font-medium">Product</th>
                 <th className="text-left px-5 py-3 font-medium">Category</th>
                 <th className="text-right px-5 py-3 font-medium">Price</th>
@@ -396,8 +756,24 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
             <tbody className="divide-y divide-slate-50">
               {filtered.map((p) => {
                 const low = p.stock <= p.low_stock_threshold;
+                const isSelected = selectedIds.has(p.id);
+                const isInlineCat = inlineCatProductId === p.id;
                 return (
-                  <tr key={p.id} className="hover:bg-slate-50/60 transition-colors">
+                  <tr
+                    key={p.id}
+                    className={`transition-colors ${
+                      isSelected ? 'bg-emerald-50/40' : 'hover:bg-slate-50/60'
+                    }`}
+                  >
+                    <td className="px-4 py-3 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${p.name}`}
+                        checked={isSelected}
+                        onChange={() => toggleRowSelection(p.id)}
+                        className="h-4 w-4 rounded border-slate-300 accent-emerald-600 cursor-pointer"
+                      />
+                    </td>
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="font-medium text-slate-900">{p.name}</p>
@@ -410,16 +786,60 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
                       <p className="text-xs text-slate-400">{p.sku}</p>
                     </td>
                     <td className="px-5 py-3">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs">
-                          {p.category}
-                        </span>
-                        {p.sub_category && (
-                          <span className="inline-block px-2 py-0.5 rounded-full bg-slate-50 border border-slate-200 text-slate-500 text-[11px]">
-                            {p.sub_category}
+                      {isInlineCat ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <input
+                            value={inlineCategory}
+                            onChange={(e) => setInlineCategory(e.target.value)}
+                            list="category-list"
+                            placeholder="Category"
+                            className="w-28 px-2 py-1 rounded-md border border-slate-300 text-xs focus:outline-none focus:border-emerald-500"
+                          />
+                          <input
+                            value={inlineSubCategory}
+                            onChange={(e) => setInlineSubCategory(e.target.value)}
+                            list="subcategory-list"
+                            placeholder="Sub-category"
+                            className="w-28 px-2 py-1 rounded-md border border-slate-300 text-xs focus:outline-none focus:border-emerald-500"
+                          />
+                          <button
+                            type="button"
+                            disabled={inlineSaving}
+                            onClick={() => void saveInlineCategory(p)}
+                            className="p-1 rounded-md bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40"
+                            title="Save category"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setInlineCatProductId(null)}
+                            className="p-1 rounded-md border border-slate-200 text-slate-500 hover:bg-slate-100"
+                            title="Cancel"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-1.5 group">
+                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs">
+                            {p.category}
                           </span>
-                        )}
-                      </div>
+                          {p.sub_category && (
+                            <span className="inline-block px-2 py-0.5 rounded-full bg-slate-50 border border-slate-200 text-slate-500 text-[11px]">
+                              {p.sub_category}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => startInlineCategoryEdit(p)}
+                            className="p-1 rounded-md text-slate-300 group-hover:text-slate-600 hover:bg-slate-100 transition-colors"
+                            title="Change category"
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
                     </td>
                     <td className="px-5 py-3 text-right font-medium text-slate-900">
                       {formatMoney(p.price, shop)}
@@ -475,7 +895,7 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
               })}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-12 text-center text-slate-400">
+                  <td colSpan={7} className="px-5 py-12 text-center text-slate-400">
                     {products.length === 0 ? (
                       <div className="space-y-3">
                         <p className="text-sm font-medium text-slate-700">
@@ -551,11 +971,11 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
                     />
                   </Field>
                 </div>
-                <Field label="Product code">
+                <Field label="Product code (optional)">
                   <input
                     value={form.sku}
                     onChange={(e) => setForm({ ...form, sku: e.target.value })}
-                    placeholder="SKU-001"
+                    placeholder="Auto-generated if blank"
                     className={inputCls}
                   />
                 </Field>
@@ -563,21 +983,36 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Field label={preset.categoryLabel}>
-                  <input
-                    value={form.category}
-                    onChange={(e) => setForm({ ...form, category: e.target.value })}
-                    placeholder={preset.categoryPlaceholder}
-                    list="category-list"
-                    className={inputCls}
-                  />
+                  <div className="flex gap-1.5">
+                    <input
+                      value={form.category}
+                      onChange={(e) => setForm({ ...form, category: e.target.value })}
+                      placeholder={`Type or pick ${preset.categoryLabel.toLowerCase()}`}
+                      list="category-list"
+                      className={inputCls}
+                    />
+                    {form.category.trim() &&
+                      !categories.some(
+                        (c) => c.toLowerCase() === form.category.trim().toLowerCase()
+                      ) && (
+                        <button
+                          type="button"
+                          onClick={() => saveCustomCategory(form.category)}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700 shrink-0"
+                          title="Save as custom category"
+                        >
+                          Save
+                        </button>
+                      )}
+                  </div>
                   <datalist id="category-list">
                     {categories.map((c) => (
                       <option key={c} value={c} />
                     ))}
                   </datalist>
-                  {preset.categories.length > 0 && (
+                  {categories.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 mt-2">
-                      {preset.categories.slice(0, 6).map((c) => (
+                      {categories.slice(0, 10).map((c) => (
                         <button
                           key={c}
                           type="button"
@@ -595,21 +1030,36 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
                 </Field>
 
                 <Field label={preset.subCategoryLabel}>
-                  <input
-                    value={form.subCategory}
-                    onChange={(e) => setForm({ ...form, subCategory: e.target.value })}
-                    placeholder={preset.subCategoryPlaceholder}
-                    list="subcategory-list"
-                    className={inputCls}
-                  />
+                  <div className="flex gap-1.5">
+                    <input
+                      value={form.subCategory}
+                      onChange={(e) => setForm({ ...form, subCategory: e.target.value })}
+                      placeholder={`Type or pick ${preset.subCategoryLabel.toLowerCase()}`}
+                      list="subcategory-list"
+                      className={inputCls}
+                    />
+                    {form.subCategory.trim() &&
+                      !subCategories.some(
+                        (sc) => sc.toLowerCase() === form.subCategory.trim().toLowerCase()
+                      ) && (
+                        <button
+                          type="button"
+                          onClick={() => saveCustomSubCategory(form.subCategory)}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700 shrink-0"
+                          title="Save as custom sub-category"
+                        >
+                          Save
+                        </button>
+                      )}
+                  </div>
                   <datalist id="subcategory-list">
                     {subCategories.map((sc) => (
                       <option key={sc} value={sc} />
                     ))}
                   </datalist>
-                  {preset.subCategories.length > 0 && (
+                  {subCategories.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 mt-2">
-                      {preset.subCategories.slice(0, 6).map((sc) => (
+                      {subCategories.slice(0, 10).map((sc) => (
                         <button
                           key={sc}
                           type="button"
@@ -811,6 +1261,7 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
                             <input
                               value={v.sku}
                               onChange={(e) => updateVariantField(idx, { sku: e.target.value })}
+                              placeholder="Auto"
                               className="w-24 px-2 py-1 rounded border border-slate-200 font-mono text-xs"
                             />
                           </td>
@@ -889,6 +1340,162 @@ function InventoryContent({ products, onMutate }: InventoryProps) {
                   {saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Product'}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {showCategoryModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="flex items-center justify-between p-5 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-slate-900 text-emerald-400 flex items-center justify-center">
+                  <FolderPlus className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="font-semibold text-slate-900">Manage Categories</h2>
+                  <p className="text-xs text-slate-400">
+                    Create custom categories &amp; sub-categories for your inventory
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCategoryModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-5 overflow-y-auto text-sm">
+              <div className="space-y-2">
+                <label className="block text-xs font-medium text-slate-600">
+                  Create New Category
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    value={newCategoryInput}
+                    onChange={(e) => setNewCategoryInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && newCategoryInput.trim()) {
+                        e.preventDefault();
+                        saveCustomCategory(newCategoryInput);
+                        setNewCategoryInput('');
+                      }
+                    }}
+                    placeholder={`e.g. ${preset.categoryPlaceholder.replace(/^e\.g\.\s*/i, '')}`}
+                    className={inputCls}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newCategoryInput.trim()) return;
+                      saveCustomCategory(newCategoryInput);
+                      setNewCategoryInput('');
+                    }}
+                    className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 shrink-0"
+                  >
+                    Add
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {categories.map((cat) => {
+                    const isCustom = customTaxonomy.categories.includes(cat);
+                    return (
+                      <span
+                        key={cat}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs ${
+                          isCustom
+                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {cat}
+                        {isCustom && (
+                          <button
+                            type="button"
+                            onClick={() => removeCustomCategory(cat)}
+                            className="text-emerald-600 hover:text-red-600"
+                            title="Remove custom category"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-3 border-t border-slate-100">
+                <label className="block text-xs font-medium text-slate-600">
+                  Create New Sub-Category
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    value={newSubCategoryInput}
+                    onChange={(e) => setNewSubCategoryInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && newSubCategoryInput.trim()) {
+                        e.preventDefault();
+                        saveCustomSubCategory(newSubCategoryInput);
+                        setNewSubCategoryInput('');
+                      }
+                    }}
+                    placeholder={`e.g. ${preset.subCategoryPlaceholder.replace(/^e\.g\.\s*/i, '')}`}
+                    className={inputCls}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newSubCategoryInput.trim()) return;
+                      saveCustomSubCategory(newSubCategoryInput);
+                      setNewSubCategoryInput('');
+                    }}
+                    className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 shrink-0"
+                  >
+                    Add
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {subCategories.map((sc) => {
+                    const isCustom = customTaxonomy.subCategories.includes(sc);
+                    return (
+                      <span
+                        key={sc}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs ${
+                          isCustom
+                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {sc}
+                        {isCustom && (
+                          <button
+                            type="button"
+                            onClick={() => removeCustomSubCategory(sc)}
+                            className="text-emerald-600 hover:text-red-600"
+                            title="Remove custom sub-category"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 border-t border-slate-100 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowCategoryModal(false)}
+                className="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
+              >
+                Done
+              </button>
             </div>
           </div>
         </div>
