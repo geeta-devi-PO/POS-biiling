@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { DesktopUpdateCheckResult } from '@/lib/app-downloads';
 import type { PosBillConfig, Shop } from '@/lib/types';
 
 export interface ShopUpdateValues {
@@ -27,6 +28,13 @@ export interface ShopContextValue {
   pendingOfflineCount: number;
   syncingOffline: boolean;
   syncOfflineNow: () => Promise<void>;
+  desktopUpdate: DesktopUpdateCheckResult | null;
+  desktopUpdateBusy: boolean;
+  desktopUpdateProgress: number | null;
+  desktopUpdateMessage: string | null;
+  checkDesktopUpdateNow: () => Promise<void>;
+  installDesktopUpdateNow: () => Promise<void>;
+  dismissDesktopUpdate: () => void;
 }
 
 export const ShopContext = createContext<ShopContextValue>({
@@ -42,6 +50,13 @@ export const ShopContext = createContext<ShopContextValue>({
   pendingOfflineCount: 0,
   syncingOffline: false,
   syncOfflineNow: async () => { },
+  desktopUpdate: null,
+  desktopUpdateBusy: false,
+  desktopUpdateProgress: null,
+  desktopUpdateMessage: null,
+  checkDesktopUpdateNow: async () => { },
+  installDesktopUpdateNow: async () => { },
+  dismissDesktopUpdate: () => { },
 });
 
 export function useShop() {

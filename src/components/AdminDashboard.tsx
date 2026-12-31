@@ -1400,6 +1400,13 @@ export default function AdminDashboard({
                 <span className="block text-[11px] text-slate-400 mt-1">
                   Supports <code className="font-mono">https://</code>, <code className="font-mono">http://</code>, or root-relative paths like{' '}
                   <code className="font-mono">/downloads/app.apk</code>. Leave blank to show Coming Soon.
+                  {downloadModal.platform === 'desktop' && (
+                    <>
+                      {' '}
+                      When uploading a new Desktop installer URL, bump{' '}
+                      <strong>Version</strong> (e.g. <code className="font-mono">v1.0.1</code>) so installed Desktop apps automatically prompt users to update.
+                    </>
+                  )}
                 </span>
               </label>
               <div className="grid grid-cols-2 gap-3">

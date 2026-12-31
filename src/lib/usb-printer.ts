@@ -5,9 +5,16 @@ interface NativeTcpPrinterPlugin {
   send(options: { host: string; port: number; dataBase64: string }): Promise<{ ok: boolean }>;
 }
 
+interface DesktopUpdateProgress {
+  percent: number | null;
+  receivedBytes: number;
+  totalBytes: number;
+}
+
 interface DesktopBridge {
   isDesktopApp?: boolean;
   platform?: string;
+  appVersion?: string;
   sendTcp?: (options: {
     host: string;
     port: number;
@@ -19,6 +26,10 @@ interface DesktopBridge {
     deviceName?: string;
     silent?: boolean;
   }) => Promise<{ ok: boolean; reason?: string | null }>;
+  installUpdate?: (
+    url: string
+  ) => Promise<{ ok: boolean; mode: 'installer' | 'browser'; filePath?: string; reason?: string }>;
+  onUpdateProgress?: (cb: (progress: DesktopUpdateProgress) => void) => () => void;
 }
 
 declare global {

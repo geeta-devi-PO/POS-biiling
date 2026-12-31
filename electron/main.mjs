@@ -1,5 +1,6 @@
-import { app, BrowserWindow, Menu, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, net as electronNet, shell } from 'electron';
 import http from 'node:http';
+import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
@@ -132,6 +133,125 @@ function sendTcpRaw(host, port, buffer) {
     });
   });
 }
+
+function extractFileNameFromHeaders(urlStr, headers, fallbackExt) {
+  const disp = headers.get('content-disposition') || '';
+  const match = disp.match(/filename\*?=(?:UTF-8'')?"?([^";\n]+)"?/i);
+  if (match && match[1]) {
+    return path.basename(decodeURIComponent(match[1].trim()));
+  }
+  try {
+    const u = new URL(urlStr);
+    const base = path.basename(u.pathname);
+    if (base && /\.[a-z0-9]{2,8}$/i.test(base)) {
+      return base;
+    }
+  } catch {
+    // Ignore URL parse issues
+  }
+  return `BusinessBuddyPOS-Update${fallbackExt}`;
+}
+
+function sendUpdateProgress(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('bb:update-progress', payload);
+  }
+}
+
+ipcMain.handle('bb:download-and-open-update', async (_event, rawUrl) => {
+  const urlStr = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!urlStr) throw new Error('Missing update download URL.');
+  let parsed;
+  try {
+    parsed = new URL(urlStr);
+  } catch {
+    throw new Error('Invalid update download URL.');
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('Only http:// or https:// update URLs are supported.');
+  }
+
+  let fetchUrl = urlStr;
+  const driveMatch = urlStr.match(/drive\.google\.com\/file\/d\/([^/]+)/i);
+  if (driveMatch?.[1]) {
+    fetchUrl = `https://drive.google.com/uc?export=download&id=${driveMatch[1]}`;
+  }
+
+  let response;
+  try {
+    response = await electronNet.fetch(fetchUrl, { redirect: 'follow' });
+  } catch (err) {
+    await shell.openExternal(urlStr);
+    return {
+      ok: true,
+      mode: 'browser',
+      reason: err instanceof Error ? err.message : 'Opened in browser.',
+    };
+  }
+
+  if (!response.ok || !response.body) {
+    await shell.openExternal(urlStr);
+    return {
+      ok: true,
+      mode: 'browser',
+      reason: `HTTP ${response.status} — opened update link in browser.`,
+    };
+  }
+
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  if (contentType.includes('text/html')) {
+    // Landing/drive warning page instead of direct binary file: open safely in system browser
+    try {
+      await response.body.cancel();
+    } catch {
+      // Ignore cancel errors
+    }
+    await shell.openExternal(urlStr);
+    return { ok: true, mode: 'browser' };
+  }
+
+  const defaultExt =
+    process.platform === 'win32'
+      ? '.exe'
+      : process.platform === 'darwin'
+        ? '.dmg'
+        : '.AppImage';
+  const fileName = extractFileNameFromHeaders(response.url || fetchUrl, response.headers, defaultExt);
+  const downloadsDir = app.getPath('downloads');
+  const destPath = path.join(downloadsDir, fileName);
+
+  const totalBytes = Number(response.headers.get('content-length') || 0);
+  let receivedBytes = 0;
+  sendUpdateProgress({ percent: totalBytes > 0 ? 0 : null, receivedBytes, totalBytes });
+
+  const fileStream = createWriteStream(destPath);
+  const reader = response.body.getReader();
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        receivedBytes += value.byteLength;
+        await new Promise((res, rej) => {
+          fileStream.write(Buffer.from(value), (err) => (err ? rej(err) : res()));
+        });
+        const percent = totalBytes > 0 ? Math.min(100, Math.round((receivedBytes / totalBytes) * 100)) : null;
+        sendUpdateProgress({ percent, receivedBytes, totalBytes });
+      }
+    }
+    await new Promise((res) => fileStream.end(res));
+  } catch (err) {
+    fileStream.destroy();
+    throw err;
+  }
+
+  const openErr = await shell.openPath(destPath);
+  if (openErr) {
+    shell.showItemInFolder(destPath);
+  }
+  return { ok: true, mode: 'installer', filePath: destPath };
+});
 
 ipcMain.handle('bb:send-tcp-printer', async (_event, options) => {
   const host = typeof options?.host === 'string' ? options.host.trim() : '';

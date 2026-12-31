@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   Ban,
   BarChart3,
+  Download,
   History,
   LayoutDashboard,
   LogOut,
@@ -14,8 +15,15 @@ import {
   Store,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import {
+  checkDesktopAppUpdate,
+  normalizeVersionLabel,
+  type DesktopUpdateCheckResult,
+} from '@/lib/app-downloads';
+import { isDesktopApp } from '@/lib/usb-printer';
 import { syncQueuedBillsForShop } from '@/lib/db';
 import { syncOfflineDineInOps } from '@/lib/dine-in';
 import {
@@ -163,6 +171,17 @@ export default function App() {
   const [pendingOfflineCount, setPendingOfflineCount] = useState(0);
   const [syncingOffline, setSyncingOffline] = useState(false);
   const [syncSuccessNotice, setSyncSuccessNotice] = useState<string | null>(null);
+  const [desktopUpdate, setDesktopUpdate] = useState<DesktopUpdateCheckResult | null>(null);
+  const [desktopUpdateDismissedVersion, setDesktopUpdateDismissedVersion] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('bb_dismissed_desktop_update_version');
+    } catch {
+      return null;
+    }
+  });
+  const [desktopUpdateBusy, setDesktopUpdateBusy] = useState(false);
+  const [desktopUpdateProgress, setDesktopUpdateProgress] = useState<number | null>(null);
+  const [desktopUpdateMessage, setDesktopUpdateMessage] = useState<string | null>(null);
   const dbShopColumnsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -682,6 +701,83 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [isOnline, shop?.id, pendingOfflineCount, syncOfflineNow]);
 
+  const checkDesktopUpdateNow = useCallback(async () => {
+    if (!isDesktopApp()) return;
+    const currentVersion = normalizeVersionLabel(
+      window.businessBuddyDesktop?.appVersion ?? '1.0.0'
+    );
+    setDesktopUpdateBusy(true);
+    setDesktopUpdateMessage(null);
+    try {
+      const result = await checkDesktopAppUpdate(currentVersion);
+      setDesktopUpdate(result);
+      if (result.status === 'update-available') {
+        setDesktopUpdateMessage(
+          `Update ${result.latestVersion ?? ''} is ready to install.`
+        );
+      } else if (result.status === 'up-to-date') {
+        setDesktopUpdateMessage(`You are on the latest version (v${currentVersion}).`);
+      } else if (result.status === 'no-url') {
+        setDesktopUpdateMessage('No Desktop installer URL is configured in Admin Portal yet.');
+      } else if (result.error) {
+        setDesktopUpdateMessage(`Could not check updates: ${result.error}`);
+      }
+    } finally {
+      setDesktopUpdateBusy(false);
+    }
+  }, []);
+
+  const installDesktopUpdateNow = useCallback(async () => {
+    const targetUrl = desktopUpdate?.downloadUrl;
+    if (!targetUrl || !isDesktopApp() || !window.businessBuddyDesktop?.installUpdate) return;
+    setDesktopUpdateBusy(true);
+    setDesktopUpdateProgress(0);
+    setDesktopUpdateMessage('Downloading update installer...');
+    try {
+      const res = await window.businessBuddyDesktop.installUpdate(targetUrl);
+      if (res.mode === 'installer') {
+        setDesktopUpdateMessage(
+          'Installer downloaded and launched! Follow the setup window to finish updating.'
+        );
+      } else {
+        setDesktopUpdateMessage(
+          res.reason || 'Opened update download link in your web browser.'
+        );
+      }
+    } catch (err) {
+      setDesktopUpdateMessage(
+        err instanceof Error ? err.message : 'Update download failed. Please try again.'
+      );
+    } finally {
+      setDesktopUpdateBusy(false);
+      setDesktopUpdateProgress(null);
+    }
+  }, [desktopUpdate?.downloadUrl]);
+
+  const dismissDesktopUpdate = useCallback(() => {
+    const versionKey = desktopUpdate?.latestVersion ?? desktopUpdate?.downloadUrl ?? 'dismissed';
+    setDesktopUpdateDismissedVersion(versionKey);
+    try {
+      localStorage.setItem('bb_dismissed_desktop_update_version', versionKey);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [desktopUpdate]);
+
+  useEffect(() => {
+    if (!isDesktopApp() || !window.businessBuddyDesktop?.onUpdateProgress) return;
+    return window.businessBuddyDesktop.onUpdateProgress((p) => {
+      if (typeof p.percent === 'number') {
+        setDesktopUpdateProgress(p.percent);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isDesktopApp() || !isOnline || !session) return;
+    void checkDesktopUpdateNow();
+  }, [isOnline, session, checkDesktopUpdateNow]);
+
   useEffect(() => {
     if (
       isSupabaseConfigured &&
@@ -870,6 +966,13 @@ export default function App() {
     pendingOfflineCount,
     syncingOffline,
     syncOfflineNow,
+    desktopUpdate,
+    desktopUpdateBusy,
+    desktopUpdateProgress,
+    desktopUpdateMessage,
+    checkDesktopUpdateNow,
+    installDesktopUpdateNow,
+    dismissDesktopUpdate,
   };
 
   if (loading) {
@@ -1014,6 +1117,65 @@ export default function App() {
             </div>
           </div>
         )}
+
+        {isDesktopApp() &&
+          desktopUpdate?.status === 'update-available' &&
+          desktopUpdateDismissedVersion !==
+            (desktopUpdate.latestVersion ?? desktopUpdate.downloadUrl) && (
+            <div className="border-b bg-emerald-50 border-emerald-200 text-emerald-950 px-4 sm:px-6 py-2.5 text-xs">
+              <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Download className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="font-semibold">
+                      Desktop Update Available ({desktopUpdate.latestVersion || 'New Release'})
+                    </span>
+                    <span className="text-emerald-800 ml-1.5">
+                      Installed: v{desktopUpdate.currentVersion}
+                      {desktopUpdate.remote?.file_size
+                        ? ` · ${desktopUpdate.remote.file_size}`
+                        : ''}
+                    </span>
+                    {desktopUpdate.remote?.release_notes && (
+                      <span className="hidden md:inline text-emerald-700 ml-2">
+                        &mdash; {desktopUpdate.remote.release_notes}
+                      </span>
+                    )}
+                    {desktopUpdateMessage && desktopUpdateBusy && (
+                      <span className="ml-2 font-medium text-emerald-800">
+                        {desktopUpdateProgress !== null
+                          ? `Downloading ${desktopUpdateProgress}%...`
+                          : desktopUpdateMessage}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={desktopUpdateBusy}
+                    onClick={() => void installDesktopUpdateNow()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {desktopUpdateBusy
+                      ? desktopUpdateProgress !== null
+                        ? `${desktopUpdateProgress}%`
+                        : 'Updating...'
+                      : 'Update Now'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={dismissDesktopUpdate}
+                    aria-label="Dismiss update banner"
+                    className="p-1 rounded-lg text-emerald-700 hover:bg-emerald-100"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
         <main
           className={`flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 ${
