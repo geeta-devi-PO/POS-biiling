@@ -1,0 +1,324 @@
+import { app, BrowserWindow, Menu, ipcMain, shell } from 'electron';
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DIST_DIR = path.resolve(__dirname, '../dist');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+};
+
+let localServer = null;
+let mainWindow = null;
+
+function createSpaStaticServer() {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer(async (req, res) => {
+      try {
+        const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+        let relPath = decodeURIComponent(reqUrl.pathname);
+        if (relPath === '/') relPath = '/index.html';
+
+        const safeRel = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
+        let targetPath = path.join(DIST_DIR, safeRel);
+
+        let stat;
+        try {
+          stat = await fs.stat(targetPath);
+          if (stat.isDirectory()) {
+            targetPath = path.join(targetPath, 'index.html');
+            stat = await fs.stat(targetPath);
+          }
+        } catch {
+          // SPA fallback for client routes (/admin, etc.)
+          targetPath = path.join(DIST_DIR, 'index.html');
+        }
+
+        const ext = path.extname(targetPath).toLowerCase();
+        const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+        const data = await fs.readFile(targetPath);
+        res.writeHead(200, {
+          'Content-Type': contentType,
+          'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=31536000',
+        });
+        res.end(data);
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end(err instanceof Error ? err.message : 'Internal server error');
+      }
+    });
+
+    const preferredPorts = [41739, 41740, 41741, 0];
+    let idx = 0;
+
+    const tryListen = () => {
+      const port = preferredPorts[idx];
+      const onError = (err) => {
+        server.removeListener('listening', onListening);
+        if (idx < preferredPorts.length - 1 && (err.code === 'EADDRINUSE' || err.code === 'EACCES')) {
+          idx += 1;
+          tryListen();
+        } else {
+          reject(err);
+        }
+      };
+      const onListening = () => {
+        server.removeListener('error', onError);
+        const addr = server.address();
+        resolve({ server, port: typeof addr === 'object' && addr ? addr.port : port });
+      };
+      server.once('error', onError);
+      server.once('listening', onListening);
+      server.listen(port, '127.0.0.1');
+    };
+
+    tryListen();
+  });
+}
+
+function sendTcpRaw(host, port, buffer) {
+  return new Promise((resolve, reject) => {
+    const socket = new net.Socket();
+    let settled = false;
+
+    const finishError = (err) => {
+      if (settled) return;
+      settled = true;
+      try {
+        socket.destroy();
+      } catch {
+        // Ignore cleanup errors
+      }
+      reject(err);
+    };
+
+    socket.setTimeout(5000);
+    socket.once('timeout', () => {
+      finishError(new Error(`Timed out connecting to ${host}:${port}`));
+    });
+    socket.once('error', finishError);
+
+    socket.connect(port, host, () => {
+      socket.write(buffer, (writeErr) => {
+        if (writeErr) {
+          finishError(writeErr);
+          return;
+        }
+        socket.end(() => {
+          if (!settled) {
+            settled = true;
+            resolve({ ok: true });
+          }
+        });
+      });
+    });
+  });
+}
+
+ipcMain.handle('bb:send-tcp-printer', async (_event, options) => {
+  const host = typeof options?.host === 'string' ? options.host.trim() : '';
+  const port = Number.isFinite(Number(options?.port)) ? Math.round(Number(options.port)) : 9100;
+  const dataBase64 = typeof options?.dataBase64 === 'string' ? options.dataBase64 : '';
+  if (!host) throw new Error('Missing printer IP address or host.');
+  if (port < 1 || port > 65535) throw new Error('Invalid printer TCP port.');
+  if (!dataBase64) throw new Error('Missing print payload.');
+  const buffer = Buffer.from(dataBase64, 'base64');
+  return sendTcpRaw(host, port, buffer);
+});
+
+ipcMain.handle('bb:list-printers', async () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return [];
+  return mainWindow.webContents.getPrintersAsync();
+});
+
+ipcMain.handle('bb:print-html', async (_event, options) => {
+  const html = typeof options?.html === 'string' ? options.html : '';
+  if (!html) throw new Error('Empty HTML print payload.');
+  const deviceName = typeof options?.deviceName === 'string' ? options.deviceName : undefined;
+  const silent = options?.silent !== false;
+
+  const printWin = new BrowserWindow({
+    show: false,
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  try {
+    await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    return await new Promise((resolve) => {
+      printWin.webContents.print(
+        {
+          silent,
+          printBackground: true,
+          ...(deviceName ? { deviceName } : {}),
+        },
+        (success, failureReason) => {
+          resolve({ ok: success, reason: failureReason || null });
+        }
+      );
+    });
+  } finally {
+    if (!printWin.isDestroyed()) {
+      printWin.close();
+    }
+  }
+});
+
+function buildAppMenu() {
+  const isMac = process.platform === 'darwin';
+  const template = [
+    ...(isMac
+      ? [
+          {
+            label: app.name,
+            submenu: [
+              { role: 'about' },
+              { type: 'separator' },
+              { role: 'services' },
+              { type: 'separator' },
+              { role: 'hide' },
+              { role: 'hideOthers' },
+              { role: 'unhide' },
+              { type: 'separator' },
+              { role: 'quit' },
+            ],
+          },
+        ]
+      : []),
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [
+        { role: 'reload' },
+        { role: 'forceReload' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+      ],
+    },
+    {
+      label: 'Window',
+      submenu: [{ role: 'minimize' }, { role: 'zoom' }, { role: 'close' }],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+async function createMainWindow() {
+  const devUrl = process.env.ELECTRON_START_URL;
+  let startUrl = devUrl;
+
+  if (!startUrl) {
+    const started = await createSpaStaticServer();
+    localServer = started.server;
+    startUrl = `http://127.0.0.1:${started.port}`;
+  }
+
+  mainWindow = new BrowserWindow({
+    width: 1360,
+    height: 860,
+    minWidth: 960,
+    minHeight: 640,
+    title: 'Business Buddy POS',
+    backgroundColor: '#020617',
+    icon: path.join(__dirname, 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  const localOrigin = new URL(startUrl).origin;
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (!url.startsWith(localOrigin)) {
+      void shell.openExternal(url);
+      return { action: 'deny' };
+    }
+    return { action: 'allow' };
+  });
+
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith(localOrigin)) {
+      event.preventDefault();
+      void shell.openExternal(url);
+    }
+  });
+
+  await mainWindow.loadURL(startUrl);
+}
+
+app.setName('Business Buddy POS');
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(async () => {
+    buildAppMenu();
+    await createMainWindow();
+
+    app.on('activate', async () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        await createMainWindow();
+      }
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      app.quit();
+    }
+  });
+
+  app.on('will-quit', () => {
+    if (localServer) {
+      localServer.close();
+      localServer = null;
+    }
+  });
+}
+

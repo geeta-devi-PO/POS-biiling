@@ -5,10 +5,36 @@ interface NativeTcpPrinterPlugin {
   send(options: { host: string; port: number; dataBase64: string }): Promise<{ ok: boolean }>;
 }
 
+interface DesktopBridge {
+  isDesktopApp?: boolean;
+  platform?: string;
+  sendTcp?: (options: {
+    host: string;
+    port: number;
+    dataBase64: string;
+  }) => Promise<{ ok: boolean }>;
+  listPrinters?: () => Promise<Array<{ name: string; displayName?: string; isDefault?: boolean }>>;
+  printHtml?: (options: {
+    html: string;
+    deviceName?: string;
+    silent?: boolean;
+  }) => Promise<{ ok: boolean; reason?: string | null }>;
+}
+
+declare global {
+  interface Window {
+    businessBuddyDesktop?: DesktopBridge;
+  }
+}
+
 const NativeTcpPrinter = registerPlugin<NativeTcpPrinterPlugin>('NativeTcpPrinter');
 
 export function isNativeMobileApp(): boolean {
   return Capacitor.isNativePlatform();
+}
+
+export function isDesktopApp(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.businessBuddyDesktop?.isDesktopApp);
 }
 
 export type PrinterRole = 'reception' | 'kitchen';
@@ -404,6 +430,25 @@ async function writeViaWifi(
   bytes: Uint8Array
 ): Promise<{ ok: boolean; reason?: string }> {
   const mode: WifiPrintMode = info.wifiMode ?? 'relay';
+
+  // Inside the Desktop Electron app: connect directly to Wi-Fi/LAN thermal TCP port 9100
+  if (isDesktopApp() && mode === 'relay' && info.ip && window.businessBuddyDesktop?.sendTcp) {
+    try {
+      const res = await window.businessBuddyDesktop.sendTcp({
+        host: info.ip,
+        port: info.port ?? 9100,
+        dataBase64: uint8ToBase64(bytes),
+      });
+      if (res?.ok) return { ok: true };
+      return { ok: false, reason: `Could not send data to ${info.ip}:${info.port ?? 9100}` };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        reason: `Wi-Fi printer ${info.ip}:${info.port ?? 9100} unreachable (${msg}).`,
+      };
+    }
+  }
 
   // Inside the Android / iOS Capacitor app: connect straight to Wi-Fi thermal TCP port 9100 natively
   if (isNativeMobileApp() && mode === 'relay' && info.ip) {

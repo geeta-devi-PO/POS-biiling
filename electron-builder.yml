@@ -1,0 +1,32 @@
+appId: com.businessbuddy.pos
+productName: Business Buddy POS
+copyright: Copyright © 2026 BB.com
+directories:
+  output: release-desktop
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+mac:
+  category: public.app-category.business
+  icon: electron/icon.png
+  target:
+    - dmg
+    - zip
+win:
+  icon: electron/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+linux:
+  icon: electron/icon.png
+  category: Office
+  target:
+    - AppImage
+

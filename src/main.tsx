@@ -7,7 +7,8 @@ import './index.css';
 if (
   typeof window !== 'undefined' &&
   'serviceWorker' in navigator &&
-  !Capacitor.isNativePlatform()
+  !Capacitor.isNativePlatform() &&
+  !window.businessBuddyDesktop?.isDesktopApp
 ) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {

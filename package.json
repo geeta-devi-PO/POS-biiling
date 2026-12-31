@@ -1,8 +1,11 @@
 {
-  "name": "vite-react-typescript-starter",
+  "name": "business-buddy-pos",
+  "description": "Business Buddy POS — Cloud Billing, Inventory, GST & Offline Desktop POS",
+  "author": "BB.com",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
+  "main": "electron/main.mjs",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -11,7 +14,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "cap:sync": "npm run build && npx cap sync",
     "cap:android": "npm run build && npx cap sync android && npx cap open android",
-    "cap:ios": "npm run build && npx cap sync ios && npx cap open ios"
+    "cap:ios": "npm run build && npx cap sync ios && npx cap open ios",
+    "desktop:dev": "ELECTRON_START_URL=http://localhost:5173 npx electron .",
+    "desktop:start": "npm run build && npx electron .",
+    "desktop:mac": "npm run build && npx electron-builder --mac",
+    "desktop:win": "npm run build && npx electron-builder --win --x64",
+    "desktop:linux": "npm run build && npx electron-builder --linux"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
@@ -31,6 +39,8 @@
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^5.1.1",
     "autoprefixer": "^10.4.18",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
     "eslint": "^9.9.1",
     "eslint-plugin-react-hooks": "^5.1.0-rc.0",
     "eslint-plugin-react-refresh": "^0.4.11",
