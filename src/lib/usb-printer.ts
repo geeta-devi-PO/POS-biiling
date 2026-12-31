@@ -26,6 +26,9 @@ interface DesktopBridge {
     deviceName?: string;
     silent?: boolean;
   }) => Promise<{ ok: boolean; reason?: string | null }>;
+  saveCredentials?: (creds: { email: string; password: string }) => Promise<{ ok: boolean }>;
+  loadCredentials?: () => Promise<{ email: string; password: string } | null>;
+  clearCredentials?: () => Promise<{ ok: boolean }>;
   installUpdate?: (
     url: string
   ) => Promise<{ ok: boolean; mode: 'installer' | 'browser'; filePath?: string; reason?: string }>;

@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld('businessBuddyDesktop', {
   sendTcp: (options) => ipcRenderer.invoke('bb:send-tcp-printer', options),
   listPrinters: () => ipcRenderer.invoke('bb:list-printers'),
   printHtml: (options) => ipcRenderer.invoke('bb:print-html', options),
+  saveCredentials: (creds) => ipcRenderer.invoke('bb:save-credentials', creds),
+  loadCredentials: () => ipcRenderer.invoke('bb:load-credentials'),
+  clearCredentials: () => ipcRenderer.invoke('bb:clear-credentials'),
   installUpdate: (url) => ipcRenderer.invoke('bb:download-and-open-update', url),
   onUpdateProgress: (callback) => {
     if (typeof callback !== 'function') return () => {};

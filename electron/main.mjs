@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, ipcMain, net as electronNet, shell } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, net as electronNet, safeStorage, shell } from 'electron';
 import http from 'node:http';
 import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -251,6 +251,55 @@ ipcMain.handle('bb:download-and-open-update', async (_event, rawUrl) => {
     shell.showItemInFolder(destPath);
   }
   return { ok: true, mode: 'installer', filePath: destPath };
+});
+
+function getCredentialsFilePath() {
+  return path.join(app.getPath('userData'), 'desktop-credentials.dat');
+}
+
+ipcMain.handle('bb:save-credentials', async (_event, creds) => {
+  const email = typeof creds?.email === 'string' ? creds.email.trim() : '';
+  const password = typeof creds?.password === 'string' ? creds.password : '';
+  if (!email || !password) return { ok: false };
+  const payload = JSON.stringify({ email, password, savedAt: new Date().toISOString() });
+  const encoded = safeStorage.isEncryptionAvailable()
+    ? Buffer.concat([Buffer.from('ENC1:'), safeStorage.encryptString(payload)])
+    : Buffer.concat([Buffer.from('B641:'), Buffer.from(payload, 'utf8')]);
+  await fs.writeFile(getCredentialsFilePath(), encoded, { mode: 0o600 });
+  return { ok: true };
+});
+
+ipcMain.handle('bb:load-credentials', async () => {
+  try {
+    const raw = await fs.readFile(getCredentialsFilePath());
+    const prefix = raw.subarray(0, 5).toString('utf8');
+    const body = raw.subarray(5);
+    let jsonText = '';
+    if (prefix === 'ENC1:') {
+      if (!safeStorage.isEncryptionAvailable()) return null;
+      jsonText = safeStorage.decryptString(body);
+    } else if (prefix === 'B641:') {
+      jsonText = body.toString('utf8');
+    } else {
+      return null;
+    }
+    const parsed = JSON.parse(jsonText);
+    if (typeof parsed?.email === 'string' && typeof parsed?.password === 'string') {
+      return { email: parsed.email, password: parsed.password };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+});
+
+ipcMain.handle('bb:clear-credentials', async () => {
+  try {
+    await fs.unlink(getCredentialsFilePath());
+  } catch {
+    // Ignore when file does not exist
+  }
+  return { ok: true };
 });
 
 ipcMain.handle('bb:send-tcp-printer', async (_event, options) => {

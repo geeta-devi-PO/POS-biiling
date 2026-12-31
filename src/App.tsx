@@ -219,16 +219,71 @@ export default function App() {
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(!!data.session);
-      setUserEmail(data.session?.user?.email ?? null);
-    });
+    let active = true;
+
+    (async () => {
+      const { data } = await supabase.auth.getSession();
+      if (!active) return;
+
+      if (data.session) {
+        setSession(true);
+        setUserEmail(data.session.user?.email ?? null);
+        return;
+      }
+
+      if (isDesktopApp() && window.businessBuddyDesktop?.loadCredentials) {
+        try {
+          const saved = await window.businessBuddyDesktop.loadCredentials();
+          if (!active) return;
+          if (saved?.email && saved?.password) {
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+              if (readCachedShop()) {
+                setUserEmail(saved.email);
+                setSession(true);
+                return;
+              }
+            } else {
+              const { data: signInData, error: signInErr } =
+                await supabase.auth.signInWithPassword({
+                  email: saved.email,
+                  password: saved.password,
+                });
+              if (!active) return;
+              if (!signInErr && signInData.session) {
+                setUserEmail(signInData.session.user?.email ?? saved.email);
+                setSession(true);
+                return;
+              }
+              if (signInErr && isLikelyNetworkError(signInErr) && readCachedShop()) {
+                setUserEmail(saved.email);
+                setSession(true);
+                return;
+              }
+              if (signInErr && !isLikelyNetworkError(signInErr)) {
+                await window.businessBuddyDesktop.clearCredentials?.();
+              }
+            }
+          }
+        } catch {
+          // Fall back to direct desktop login page
+        }
+      }
+
+      if (active) {
+        setSession(false);
+        setUserEmail(null);
+      }
+    })();
+
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(!!nextSession);
-      setUserEmail(nextSession?.user?.email ?? null);
-      if (!nextSession) {
+      if (nextSession) {
+        setSession(true);
+        setUserEmail(nextSession.user?.email ?? null);
+      } else {
+        setSession(false);
+        setUserEmail(null);
         setIsAdmin(null);
         setShop(null);
         setProducts([]);
@@ -239,7 +294,10 @@ export default function App() {
         setShopLoading(true);
       }
     });
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const verifyAdmin = useCallback(async () => {
@@ -542,6 +600,11 @@ export default function App() {
 
   const signOut = useCallback(async () => {
     setRevenueUnlocked(false);
+    if (isDesktopApp() && window.businessBuddyDesktop?.clearCredentials) {
+      await window.businessBuddyDesktop.clearCredentials();
+    }
+    setSession(false);
+    setUserEmail(null);
     await supabase.auth.signOut();
   }, []);
 
@@ -619,6 +682,24 @@ export default function App() {
     const activeShopId = shop?.id;
     if (!activeShopId) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+    if (isDesktopApp() && window.businessBuddyDesktop?.loadCredentials) {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (!sessionData.session) {
+          const saved = await window.businessBuddyDesktop.loadCredentials();
+          if (saved?.email && saved?.password) {
+            await supabase.auth.signInWithPassword({
+              email: saved.email,
+              password: saved.password,
+            });
+          }
+        }
+      } catch {
+        // Proceed cleanly; network errors are handled below
+      }
+    }
+
     const totalBefore = getTotalPendingOfflineCount(activeShopId);
     if (totalBefore === 0) {
       setPendingOfflineCount(0);
