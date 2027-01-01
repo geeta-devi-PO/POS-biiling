@@ -14,58 +14,159 @@ import {
   sendEscPosToRole,
 } from '@/lib/usb-printer';
 
-export function printHtmlInSameTab(html: string): void {
-  const EXISTING_ID = 'bb-print-frame';
-  document.getElementById(EXISTING_ID)?.remove();
+function scopeSelectors(selectorText: string): string {
+  const ROOT_SEL = '#bb-print-sheet .bb-print-doc';
+  return selectorText
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((sel) => {
+      if (sel === 'html' || sel === 'body') return ROOT_SEL;
+      if (sel === '*') return `${ROOT_SEL}, ${ROOT_SEL} *`;
+      if (sel.startsWith('body ') || sel.startsWith('html ')) {
+        return `${ROOT_SEL} ${sel.slice(sel.indexOf(' ') + 1).trim()}`;
+      }
+      return `${ROOT_SEL} ${sel}`;
+    })
+    .join(', ');
+}
 
-  const iframe = document.createElement('iframe');
-  iframe.id = EXISTING_ID;
-  iframe.setAttribute('aria-hidden', 'true');
-  iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
-  iframe.style.border = '0';
-  iframe.style.opacity = '0';
-  iframe.style.pointerEvents = 'none';
+function splitScopedCss(rawCss: string): { pageCss: string; scopedBodyCss: string } {
+  const cleaned = rawCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  const pageRules: string[] = [];
+  const scopedRules: string[] = [];
 
-  document.body.appendChild(iframe);
+  const processBlock = (css: string) => {
+    let i = 0;
+    const len = css.length;
+    while (i < len) {
+      const openIdx = css.indexOf('{', i);
+      if (openIdx === -1) break;
+      const header = css.slice(i, openIdx).trim();
 
-  const cleanup = () => {
-    setTimeout(() => {
-      iframe.remove();
-    }, 500);
-  };
+      let depth = 1;
+      let j = openIdx + 1;
+      while (j < len && depth > 0) {
+        if (css[j] === '{') depth += 1;
+        else if (css[j] === '}') depth -= 1;
+        j += 1;
+      }
 
-  let printed = false;
-  const triggerPrint = () => {
-    if (printed) return;
-    printed = true;
-    const frameWin = iframe.contentWindow;
-    if (!frameWin) {
-      cleanup();
-      return;
+      const inner = css.slice(openIdx + 1, j - 1);
+      i = j;
+
+      if (!header) continue;
+      if (/^@page\b/i.test(header)) {
+        pageRules.push(`${header} { ${inner} }`);
+      } else if (/^@media\b/i.test(header)) {
+        if (/print/i.test(header)) {
+          processBlock(inner);
+        } else {
+          scopedRules.push(`${header} { ${splitScopedCss(inner).scopedBodyCss} }`);
+        }
+      } else if (header.startsWith('@')) {
+        scopedRules.push(`${header} { ${inner} }`);
+      } else {
+        const scopedSel = scopeSelectors(header);
+        if (scopedSel) {
+          scopedRules.push(`${scopedSel} { ${inner} }`);
+        }
+      }
     }
-    frameWin.addEventListener('afterprint', cleanup, { once: true });
-    setTimeout(() => {
-      frameWin.focus();
-      frameWin.print();
-    }, 80);
-    setTimeout(cleanup, 60_000);
   };
 
-  const doc = iframe.contentDocument ?? iframe.contentWindow?.document;
-  if (!doc) {
-    cleanup();
-    return;
+  processBlock(cleaned);
+  return {
+    pageCss: pageRules.join('\n'),
+    scopedBodyCss: scopedRules.join('\n'),
+  };
+}
+
+export function printHtmlInSameTab(html: string): void {
+  const SHEET_ID = 'bb-print-sheet';
+  const STYLE_ID = 'bb-print-host-style';
+  document.getElementById(SHEET_ID)?.remove();
+  document.getElementById(STYLE_ID)?.remove();
+
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  const rawCss = Array.from(parsed.querySelectorAll('style'))
+    .map((el) => el.textContent ?? '')
+    .join('\n');
+  const { pageCss, scopedBodyCss } = splitScopedCss(rawCss);
+
+  const styleEl = document.createElement('style');
+  styleEl.id = STYLE_ID;
+  styleEl.textContent = `
+#${SHEET_ID} {
+  display: none !important;
+}
+${pageCss}
+@media print {
+  body > *:not(#${SHEET_ID}) {
+    display: none !important;
+  }
+  html, body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  #${SHEET_ID} {
+    display: block !important;
+    width: 100% !important;
+    background: #fff !important;
+  }
+  #${SHEET_ID} .toolbar,
+  #${SHEET_ID} .no-print {
+    display: none !important;
+  }
+${scopedBodyCss}
+}
+`;
+
+  const sheetContainer = document.createElement('div');
+  sheetContainer.id = SHEET_ID;
+  const docWrapper = document.createElement('div');
+  docWrapper.className = 'bb-print-doc';
+  docWrapper.innerHTML = parsed.body?.innerHTML ?? html;
+  sheetContainer.appendChild(docWrapper);
+
+  document.head.appendChild(styleEl);
+  document.body.appendChild(sheetContainer);
+
+  const prevTitle = document.title;
+  const nextTitle = parsed.title?.trim();
+  if (nextTitle) {
+    document.title = nextTitle;
   }
 
-  iframe.onload = triggerPrint;
-  doc.open();
-  doc.write(html);
-  doc.close();
-  setTimeout(triggerPrint, 250);
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    if (nextTitle && document.title === nextTitle) {
+      document.title = prevTitle;
+    }
+    sheetContainer.remove();
+    styleEl.remove();
+  };
+
+  window.addEventListener(
+    'afterprint',
+    () => {
+      setTimeout(cleanup, 1500);
+    },
+    { once: true }
+  );
+
+  setTimeout(() => {
+    window.focus();
+    window.print();
+  }, 60);
+
+  setTimeout(cleanup, 120_000);
 }
 
 const KOT_PREF_KEY = 'bb_pos_print_kot';
