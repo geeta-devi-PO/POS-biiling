@@ -163,7 +163,7 @@ const COLUMN_ALIASES = {
 } as const;
 
 export const SUMMARY_OR_HEADER_RE =
-/^(totals?|grand\s*total|sub\s*total|gross\s*subtotal|taxable\s*value|net\s*amount|round\s*off|cgst|sgst|igst|utgst|gst|discount|disc|amount\s*in\s*words|terms|authorized\s*signatory|for\s+.+|tax\s*invoice|invoice\s*no\.?|bill\s*no\.?|bill\s*form|bought\s*of|sold\s*to|messrs|qnty\.?|particulars|rate|amount|date|place\s*of\s*supply|customer\s*name|mobile|payment\s*mode|bill\s*to|ship\s*to|description|s\.?no\.?|sl\.?no\.?|कुल\s*जोड़|रकम|दर|संख्या|विवरण|हस्ताक्षर|धन्यवाद|क्रेता|विक्रेता|सर्वश्री)$/i;
+  /^(totals?|grand\s*total|sub\s*total|gross\s*subtotal|taxable\s*value|net\s*amount|round\s*off|cgst|sgst|igst|utgst|gst|discount|disc|amount\s*in\s*words|terms|authorized\s*signatory|for\s+.+|tax\s*invoice|invoice\s*no\.?|bill\s*no\.?|bill\s*form|bought\s*of|sold\s*to|messrs|qnty\.?|particulars|rate|amount|date|place\s*of\s*supply|customer\s*name|mobile|payment\s*mode|bill\s*to|ship\s*to|description|s\.?no\.?|sl\.?no\.?|कुल\s*जोड़|रकम|दर|संख्या|विवरण|हस्ताक्षर|धन्यवाद|क्रेता|विक्रेता|सर्वश्री)$/i;
 
 const SUBCATEGORY_KEYWORDS: [RegExp, string][] = [
   [/\bt[-\s]?shirt\b|टी[-\s]?शर्ट/i, 'T-Shirt'],
@@ -382,6 +382,52 @@ export async function parseExcelWorkbook(
     const stockIdx = findColumnIndex(headers, COLUMN_ALIASES.stock, usedCols);
     if (stockIdx !== -1) usedCols.add(stockIdx);
     const lowStockIdx = findColumnIndex(headers, COLUMN_ALIASES.lowStock, usedCols);
+    if (lowStockIdx !== -1) usedCols.add(lowStockIdx);
+
+    const detectPortionLabel = (header: string): string | null => {
+      if (/\bhalf\b/i.test(header)) return 'Half';
+      if (/\bfull\b/i.test(header)) return 'Full';
+      if (/\bquarter\b|\bqtr\b/i.test(header)) return 'Quarter';
+      if (/\bsmall\b/i.test(header)) return 'Small';
+      if (/\bmedium\b|\bmed\b/i.test(header)) return 'Medium';
+      if (/\blarge\b/i.test(header)) return 'Large';
+      if (/\bregular\b|\breg\b/i.test(header)) return 'Regular';
+      if (/\bfamily\b/i.test(header)) return 'Family';
+      return null;
+    };
+
+    const isPriceHeader = (header: string): boolean => {
+      const norm = normalizeHeader(header);
+      if (!norm || /total|tax|gst|disc|amount/.test(norm)) return false;
+      return (
+        COLUMN_ALIASES.price.some((alias) => norm === alias || norm.includes(alias)) ||
+        /[₹$€£]/.test(header)
+      );
+    };
+
+    const priceCols: Array<{ idx: number; portionLabel: string | null }> = [];
+    const seenPriceCols = new Set<number>();
+
+    if (priceIdx !== -1) {
+      priceCols.push({
+        idx: priceIdx,
+        portionLabel: detectPortionLabel(headers[priceIdx] ?? ''),
+      });
+      seenPriceCols.add(priceIdx);
+    }
+
+    for (let c = 0; c < headers.length; c += 1) {
+      if (usedCols.has(c) || seenPriceCols.has(c)) continue;
+      const h = headers[c] ?? '';
+      const portion = detectPortionLabel(h);
+      if (isPriceHeader(h) || (portion && dataRows.some((r) => parseNumericCell(r[c]) !== null))) {
+        priceCols.push({ idx: c, portionLabel: portion });
+        seenPriceCols.add(c);
+        usedCols.add(c);
+      }
+    }
+
+    priceCols.sort((a, b) => a.idx - b.idx);
 
     // Treat single-rate supplier invoices/bills as Cost Price when no dedicated Cost column exists
     const hasInvoiceHeaderCols = headers.some((h) =>
@@ -390,6 +436,7 @@ export async function parseExcelWorkbook(
     const priceHeaderNorm = priceIdx !== -1 ? normalizeHeader(headers[priceIdx] ?? '') : '';
     const detectedAsBill =
       costIdx === -1 &&
+      priceCols.length <= 1 &&
       (headerRowIndex > 0 || hasInvoiceHeaderCols || priceHeaderNorm.includes('rate'));
 
     const usedSkus = new Set(existingProducts.map((p) => p.sku.trim().toUpperCase()));
@@ -403,9 +450,17 @@ export async function parseExcelWorkbook(
       if (!name) continue;
       if (SUMMARY_OR_HEADER_RE.test(name)) continue;
 
-      const parsedRate = priceIdx !== -1 ? parseNumericCell(record[priceIdx]) : null;
-      // Skip totals/summary rows in invoices that lack a unit price when a price column exists
-      if (priceIdx !== -1 && (parsedRate === null || parsedRate < 0)) continue;
+      const filledPrices = priceCols
+        .map((col) => ({
+          col,
+          rate: parseNumericCell(record[col.idx]),
+        }))
+        .filter((entry): entry is { col: { idx: number; portionLabel: string | null }; rate: number } =>
+          entry.rate !== null && entry.rate >= 0
+        );
+
+      // Skip totals/summary rows in invoices that lack any valid price when price columns exist
+      if (priceCols.length > 0 && filledPrices.length === 0) continue;
 
       const inferred = inferItemMetadata(name);
       const category =
@@ -415,109 +470,141 @@ export async function parseExcelWorkbook(
       const subCategory =
         (subCategoryIdx !== -1 ? String(record[subCategoryIdx] ?? '').trim() : '') ||
         inferred.subCategory;
-      const unitLabel =
+      const baseUnitLabel =
         (unitLabelIdx !== -1 ? String(record[unitLabelIdx] ?? '').trim() : '') ||
         inferred.unitLabel;
 
       const rawSku = skuIdx !== -1 ? String(record[skuIdx] ?? '').trim() : '';
-      let sku = rawSku;
-      if (!sku) {
-        sku = generateUniqueSku(category, usedSkus);
-      } else {
-        usedSkus.add(sku.toUpperCase());
-      }
-
       const parsedCost = costIdx !== -1 ? parseNumericCell(record[costIdx]) : null;
       const parsedStock = stockIdx !== -1 ? parseNumericCell(record[stockIdx]) : null;
       const parsedLowStock = lowStockIdx !== -1 ? parseNumericCell(record[lowStockIdx]) : null;
-
-      let costStr = '0';
-      let priceStr = '0';
-      let marginStr = '';
-
-      if (detectedAsBill) {
-        costStr = parsedRate !== null && parsedRate >= 0 ? String(parsedRate) : '0';
-        marginStr = String(defaultMarginPct);
-        priceStr = calcPriceFromMargin(costStr, marginStr) || costStr;
-      } else {
-        priceStr = parsedRate !== null && parsedRate >= 0 ? String(parsedRate) : '0';
-        costStr = parsedCost !== null && parsedCost >= 0 ? String(parsedCost) : '0';
-        marginStr = calcMarginFromPrice(costStr, priceStr);
-      }
-
       const alreadyExists = existingNames.has(name.toLowerCase());
 
-      rows.push({
-        id: `xlsx-${idx}-${Math.random().toString(36).slice(2, 7)}`,
-        selected: !alreadyExists,
-        name,
-        sku,
-        category,
-        subCategory,
-        unitLabel,
-        price: priceStr,
-        cost: costStr,
-        marginPct: marginStr,
-        stock:
-          parsedStock !== null && parsedStock >= 0
-            ? String(Math.round(parsedStock))
-            : String(Math.max(defaultStock, 0)),
-        lowStock:
-          parsedLowStock !== null && parsedLowStock >= 0
-            ? String(Math.round(parsedLowStock))
-            : String(Math.max(defaultLowStock, 0)),
-        alreadyExists,
-      });
-    }
+      const variantsToEmit =
+        filledPrices.length > 0
+          ? filledPrices
+          : [{ col: { idx: -1, portionLabel: null }, rate: 0 }];
+
+      variantsToEmit.forEach((variant, variantIdx) => {
+        const parsedRate = variant.rate;
+        let sku = '';
+        if (rawSku) {
+          const suffix =
+            variantsToEmit.length > 1
+              ? `-${(variant.col.portionLabel || String(variantIdx + 1)).toUpperCase().replace(/[^A-Z0-9]/g, '')}`
+              : '';
+          let candidate = `${rawSku}${suffix}`;
+          if (usedSkus.has(candidate.toUpperCase())) {
+            candidate = generateUniqueSku(category, usedSkus);
+          } else {
+            usedSkus.add(candidate.toUpperCase());
+          }
+          sku = candidate;
+        } else {
+          sku = generateUniqueSku(category, usedSkus);
+        }
+
+        let unitLabel = baseUnitLabel;
+        if (variantsToEmit.length > 1 && variant.col.portionLabel) {
+          unitLabel = baseUnitLabel
+            ? `${baseUnitLabel} · ${variant.col.portionLabel}`
+            : variant.col.portionLabel;
+        } else if (
+          variantsToEmit.length === 1 &&
+          priceCols.length > 1 &&
+          !unitLabel &&
+          variant.col.portionLabel &&
+          !/^full$/i.test(variant.col.portionLabel)
+        ) {
+          unitLabel = variant.col.portionLabel;
+        }
+
+          let costStr = '0';
+          let priceStr = '0';
+          let marginStr = '';
+
+          if(detectedAsBill) {
+            costStr = parsedRate >= 0 ? String(parsedRate) : '0';
+            marginStr = String(defaultMarginPct);
+            priceStr = calcPriceFromMargin(costStr, marginStr) || costStr;
+          } else {
+            priceStr = parsedRate >= 0 ? String(parsedRate) : '0';
+            costStr = parsedCost !== null && parsedCost >= 0 ? String(parsedCost) : '0';
+            marginStr = calcMarginFromPrice(costStr, priceStr);
+          }
+
+        rows.push({
+            id: `xlsx-${idx}-${variantIdx}-${Math.random().toString(36).slice(2, 7)}`,
+            selected: !alreadyExists,
+            name,
+            sku,
+            category,
+            subCategory,
+            unitLabel,
+            price: priceStr,
+            cost: costStr,
+            marginPct: marginStr,
+            stock:
+              parsedStock !== null && parsedStock >= 0
+                ? String(Math.round(parsedStock))
+                : String(Math.max(defaultStock, 0)),
+            lowStock:
+              parsedLowStock !== null && parsedLowStock >= 0
+                ? String(Math.round(parsedLowStock))
+                : String(Math.max(defaultLowStock, 0)),
+            alreadyExists,
+          });
+        });
+      }
 
     return { rows, detectedAsBill };
-  };
+    };
 
-  return {
-    sheetNames: workbook.SheetNames,
-    parseSheet,
-  };
-}
+    return {
+      sheetNames: workbook.SheetNames,
+      parseSheet,
+    };
+  }
 
-export async function downloadSampleExcelTemplate(): Promise<void> {
-  const XLSX = await import('xlsx');
-  const sampleRows = [
-    {
-      'Product Name': 'Basmati Rice',
-      Code: 'GRA-001',
-      Category: 'Grains & Rice',
-      'Sub-category': 'Packaged',
-      'Size / Unit': '10 kg',
-      Price: 950,
-      Cost: 820,
-      Stock: 25,
-      'Low Stock Alert': 5,
-    },
-    {
-      'Product Name': 'Cotton Polo T-Shirt',
-      Code: 'GEN-001',
-      Category: 'Gents',
-      'Sub-category': 'T-Shirt',
-      'Size / Unit': 'XL',
-      Price: 600,
-      Cost: 420,
-      Stock: 16,
-      'Low Stock Alert': 5,
-    },
-    {
-      'Product Name': 'Stretchable Denim Jeans',
-      Code: 'LAD-001',
-      Category: 'Ladies',
-      'Sub-category': 'Jeans',
-      'Size / Unit': '32',
-      Price: 1400,
-      Cost: 980,
-      Stock: 10,
-      'Low Stock Alert': 4,
-    },
-  ];
-  const sheet = XLSX.utils.json_to_sheet(sampleRows);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, sheet, 'Inventory');
-  XLSX.writeFile(workbook, 'inventory-import-template.xlsx');
-}
+  export async function downloadSampleExcelTemplate(): Promise<void> {
+    const XLSX = await import('xlsx');
+    const sampleRows = [
+      {
+        'Product Name': 'Basmati Rice',
+        Code: 'GRA-001',
+        Category: 'Grains & Rice',
+        'Sub-category': 'Packaged',
+        'Size / Unit': '10 kg',
+        Price: 950,
+        Cost: 820,
+        Stock: 25,
+        'Low Stock Alert': 5,
+      },
+      {
+        'Product Name': 'Cotton Polo T-Shirt',
+        Code: 'GEN-001',
+        Category: 'Gents',
+        'Sub-category': 'T-Shirt',
+        'Size / Unit': 'XL',
+        Price: 600,
+        Cost: 420,
+        Stock: 16,
+        'Low Stock Alert': 5,
+      },
+      {
+        'Product Name': 'Stretchable Denim Jeans',
+        Code: 'LAD-001',
+        Category: 'Ladies',
+        'Sub-category': 'Jeans',
+        'Size / Unit': '32',
+        Price: 1400,
+        Cost: 980,
+        Stock: 10,
+        'Low Stock Alert': 4,
+      },
+    ];
+    const sheet = XLSX.utils.json_to_sheet(sampleRows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, sheet, 'Inventory');
+    XLSX.writeFile(workbook, 'inventory-import-template.xlsx');
+  }
